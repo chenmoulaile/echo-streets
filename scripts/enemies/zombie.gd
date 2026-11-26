@@ -102,37 +102,12 @@ func _process(delta: float) -> void:
 	if _death_left <= 0.0:
 		_return_to_pool()
 
-## 把 AI 状态映射到精灵帧动画。ATTACK 分两段：
-##   抬手期（_windup_left > 0）播 grab —— 4 帧里第 2 帧就是双手合拢钳住的姿态，
-##   attack_windup 0.25s 恰好走到那一帧，然后才结算伤害，玩家有反应窗口；
-##   结算后播 attack（张爪挥空），避免两次攻击之间僵在伸爪姿势上。
-## attack 是非循环 3 帧，播完重放。
+## 帧动画映射在 ZombieAnim（原 _sync_anim/_is_sprinting 本体已迁出，此处一行转发）
 func _sync_anim() -> void:
-	if _sprite == null or not _sprite.has_method(&"play"):
-		return
-	match _state:
-		State.IDLE:
-			_sprite.call(&"play", &"idle")
-		State.CHASE:
-			_sprite.call(&"play", &"run" if _is_sprinting() else &"walk")
-		State.ATTACK:
-			if _windup_left > 0.0:
-				_sprite.call(&"play", &"grab")
-			elif bool(_sprite.call(&"is_anim_done")):
-				_sprite.call(&"play", &"attack", true)
-			else:
-				_sprite.call(&"play", &"attack")
-		State.STAGGER:
-			_sprite.call(&"play", &"hurt")
+	ZombieAnim.sync(_sprite, _state, _windup_left, _is_sprinting())
 
-## 追击中是否用跑动帧。判据是「实际水平速度」而不是 move_speed 配置 ——
-## 刚起步、被击退、绕障时速度都远低于 move_speed，那时播跑步帧会像在冰上滑行。
-## 阈值用绝对速度 run_speed_threshold（默认 2.0）而非 move_speed 的比例：
-## charger 4.1 / screamer 2.9 / fodder 2.4 过线会跑，bomber 1.8 永远只走 ——
-## 胖子跑不动，这个差异本身就是可读的性格。
 func _is_sprinting() -> bool:
-	var flat := Vector2(velocity.x, velocity.z).length()
-	return flat > run_speed_threshold
+	return ZombieAnim.is_sprinting(velocity, run_speed_threshold)
 
 # ── 状态推进 ────────────────────────────────────────────────────
 
@@ -233,55 +208,27 @@ func _decelerate(delta: float) -> void:
 func _apply_gravity(delta: float) -> void:
 	velocity = ZombieSteering.apply_gravity(velocity, is_on_floor(), gravity_scale, delta)
 
-## billboard 精灵不转向；只按目标在左/右决定 flip_h（计算已迁至 ZombieSteering）
+## billboard 精灵不转向（本体在 ZombieSenses.update_sprite_facing）
 func _update_sprite_facing() -> void:
-	if _sprite == null or _target == null:
-		return
-	ZombieSteering.sprite_flip_h(
-		_sprite,
-		get_viewport().get_camera_3d(),
-		global_position,
-		_target.global_position,
-	)
+	ZombieSenses.update_sprite_facing(_sprite, get_viewport().get_camera_3d(), global_position, _target)
 
 # ── 目标 / 感知 ─────────────────────────────────────────────────
 
 func _acquire_target() -> void:
-	if _target_valid():
+	# 目标仍有效时不动，也不复位 _lose_timer（否则无视线时会永远丢不了目标）
+	if ZombieSenses.target_valid(_target):
 		return
-	_target = null
-	var best: Node3D = null
-	var best_dist: float = INF
-	for node: Node in get_tree().get_nodes_in_group(GameLayers.GROUP_PLAYER):
-		var candidate: Node3D = node as Node3D
-		if candidate == null:
-			continue
-		if not ZombieSteering.node_alive(candidate):
-			continue
-		var d: float = global_position.distance_squared_to(candidate.global_position)
-		if d < best_dist:
-			best_dist = d
-			best = candidate
-	if best != null:
-		_target = best
+	_target = ZombieSenses.acquire_target(global_position,
+		get_tree().get_nodes_in_group(GameLayers.GROUP_PLAYER))
+	if _target != null:
 		_lose_timer = 0.0
 
 func _target_valid() -> bool:
-	if _target == null:
-		return false
-	return ZombieSteering.node_alive(_target)
+	return ZombieSenses.target_valid(_target)
 
 func _has_line_of_sight() -> bool:
-	if _target == null:
-		return false
-	return ZombieSteering.has_line_of_sight(
-		get_world_3d(),
-		get_rid(),
-		global_position + Vector3.UP * 1.0,
-		_target.global_position + Vector3.UP * 1.0,
-		_target,
-		GameLayers.MASK_HITSCAN,
-	)
+	return ZombieSenses.has_line_of_sight(
+		get_world_3d(), get_rid(), global_position, _target, GameLayers.MASK_HITSCAN)
 
 # ── 攻击 ────────────────────────────────────────────────────────
 

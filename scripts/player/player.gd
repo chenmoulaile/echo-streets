@@ -91,8 +91,9 @@ var _arsenal: RefCounted = Arsenal.new()
 var _aim: RefCounted = Aim.new()
 ## 推挤冷却与命中结算。逻辑在 player_shove.gd。
 var _shove: RefCounted = Shove.new()
-var _is_dead: bool = false
-## 击杀回复预算（PDF 词条"击杀回 2 血、每秒上限 20"）。逻辑在 player_vitals.gd。
+## 死亡标记与击杀回复预算（PDF 词条"击杀回 2 血、每秒上限 20"）。
+## 生命值结算段（连接/受伤/治疗/存活/死亡流程）已整体迁入 player_vitals.gd，
+## _is_dead 也随之改为读 _vitals.is_dead。
 var _vitals: RefCounted = Vitals.new()
 
 func _ready() -> void:
@@ -124,7 +125,7 @@ func _exit_tree() -> void:
 		EventBus.input_scheme_changed.disconnect(_on_scheme_changed)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _is_dead:
+	if _vitals.is_dead:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion: InputEventMouseMotion = event as InputEventMouseMotion
@@ -139,52 +140,24 @@ func _physics_process(delta: float) -> void:
 	_tick_kill_heal_budget(delta)
 	_aim.tick(delta)
 	_shove.tick(delta)
-	if _is_dead:
+	if _vitals.is_dead:
 		velocity = Vector3.ZERO
 		move_and_slide()
 		return
-	_apply_gravity(delta)
-	_apply_movement(delta)
+	PlayerMove.apply_gravity(self, gravity_scale, delta)
+	PlayerMove.apply_movement(self, jump_velocity, move_speed, sprint_multiplier,
+		crouch_multiplier, acceleration, deceleration, air_control, delta)
 	move_and_slide()
 	_tick_recoil(delta)
 
-# ── 移动 ────────────────────────────────────────────────────────
+# ── 移动（本体在 player_move.gd，这里只留转发）─────────────────
 
 func _apply_gravity(delta: float) -> void:
-	if not is_on_floor():
-		velocity.y -= ProjectSettings.get_setting("physics/3d/default_gravity", 9.8) * gravity_scale * delta
+	PlayerMove.apply_gravity(self, gravity_scale, delta)
 
 func _apply_movement(delta: float) -> void:
-	if Input.is_action_just_pressed(&"jump") and is_on_floor():
-		velocity.y = jump_velocity
-
-	var input_dir: Vector2 = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
-	# 移动方向只跟身体朝向（yaw），不跟镜头俯仰
-	var direction: Vector3 = (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y))
-	direction.y = 0.0
-	direction = direction.normalized()
-
-	var target_speed: float = _target_speed()
-	var desired: Vector3 = direction * target_speed
-	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
-
-	# 帧率无关：accel * delta 线性逼近目标速度
-	var rate: float = acceleration
-	if direction.length_squared() < 0.01:
-		rate = deceleration
-	if not is_on_floor():
-		rate *= air_control
-	horizontal = horizontal.move_toward(desired, rate * delta)
-	velocity.x = horizontal.x
-	velocity.z = horizontal.z
-
-func _target_speed() -> float:
-	var speed: float = move_speed
-	if Input.is_action_pressed(&"sprint"):
-		speed *= sprint_multiplier
-	if Input.is_action_pressed(&"crouch"):
-		speed *= crouch_multiplier
-	return speed
+	PlayerMove.apply_movement(self, jump_velocity, move_speed, sprint_multiplier,
+		crouch_multiplier, acceleration, deceleration, air_control, delta)
 
 # ── 视角 ────────────────────────────────────────────────────────
 
@@ -251,44 +224,23 @@ func _cycle_weapon(step: int) -> void:
 func _on_scheme_changed(_scheme: int) -> void:
 	sensitivity_scale = GameSettings.sensitivity
 
-# ── 血量 ────────────────────────────────────────────────────────
+# ── 血量（连接/受伤/治疗/死亡流程本体在 player_vitals.gd）──────
 
 func _connect_health() -> void:
-	if _health == null:
-		push_warning("Player: health_path 未解析到 HealthComponent，玩家将不会受伤。")
-		return
-	_health.max_health = maxf(_health.max_health, 1.0)
-	_health.invulnerable_time = hit_invulnerable_time
-	# 子节点 _ready 早于本节点，改完 max_health 需重置内部当前值保持一致
-	_health.reset_health()
-	_health.health_changed.connect(_on_health_changed)
-	_health.died.connect(_on_died)
+	_vitals.connect_health(_health, hit_invulnerable_time, _current_weapon, _reset_aim)
 
-## 供丧尸 / 爆炸调用。签名与 Weapon 的 take_damage 保持一致便于统一处理。
-func take_damage(amount: float, _is_weakspot: bool = false, source: Node = null) -> float:
-	if _health == null or _is_dead:
-		return 0.0
-	var dealt: float = _health.apply_damage(amount, source)
-	if dealt > 0.0:
-		EventBus.player_hit.emit(dealt, source)
-	return dealt
+## 供 player_vitals 死亡流程回调：vitals 拿不到 Player，开镜复位经 Callable 注入。
+func _reset_aim() -> void:
+	_aim.reset()
+
+func take_damage(amount: float, is_weakspot: bool = false, source: Node = null) -> float:
+	return _vitals.take_damage(_health, amount, is_weakspot, source)
 
 func heal(amount: float) -> float:
-	return _health.heal(amount) if _health != null else 0.0
+	return _vitals.heal(_health, amount)
 
 func is_alive() -> bool:
-	return not _is_dead
-
-func _on_health_changed(current: float, max_value: float) -> void:
-	EventBus.player_health_changed.emit(current, max_value)
-
-func _on_died(_source: Node) -> void:
-	_is_dead = true
-	# 打断换弹 + 松开扳机 + 交还鼠标：三条收在 player_vitals.gd，
-	# 这里只剩"标记死亡 + 广播"。
-	Vitals.handle_death(_current_weapon())
-	_aim.reset()
-	EventBus.player_died.emit()
+	return _vitals.is_alive()
 
 # ── 击杀回复（PDF 强化词条约束：每秒上限）──────────────────────────
 
@@ -296,13 +248,13 @@ func _tick_kill_heal_budget(delta: float) -> void:
 	_vitals.tick(delta)
 
 func _on_zombie_died(_zombie: Node, killer: Node) -> void:
-	if killer != self or _is_dead:
+	if killer != self or _vitals.is_dead:
 		return
 	_vitals.on_kill(heal)
 
 ## 关卡重置 / 复活
 func reset_player() -> void:
-	_is_dead = false
+	_vitals.is_dead = false
 	_pitch = 0.0
 	_recoil_pitch = 0.0
 	velocity = Vector3.ZERO

@@ -128,28 +128,9 @@ func apply_director_output(interval_multiplier: float, special_ratio_bonus: floa
 
 func _ensure_waves() -> void:
 	if not waves.is_empty():
-		_validate_waves()
+		WaveFallback.validate_all(waves)
 		return
-	# 未配置时生成一条递增曲线，保证开箱即可跑
-	for i: int in fallback_wave_count:
-		var cfg := WaveConfig.new()
-		cfg.total_count = fallback_base_count + fallback_growth * i
-		cfg.max_alive = mini(pool_initial_size, cfg.total_count)
-		cfg.spawn_interval = maxf(0.9 - 0.1 * i, 0.3)
-		cfg.prepare_time = 3.0
-		cfg.rest_time = 4.0
-		waves.append(cfg)
-	push_warning("WaveSpawner: waves 为空，已自动生成 %d 波占位配置（fodder_scene 仍需赋值）。"
-		% waves.size())
-
-func _validate_waves() -> void:
-	for i: int in waves.size():
-		var cfg: WaveConfig = waves[i]
-		if cfg == null:
-			push_error("WaveSpawner: waves[%d] 为 null。" % i)
-			continue
-		for issue: String in cfg.validate():
-			push_error("WaveSpawner: waves[%d] 配置问题: %s" % [i, issue])
+	waves = WaveFallback.build(fallback_wave_count, fallback_base_count, fallback_growth, pool_initial_size)
 
 func _begin_wave() -> void:
 	_wave_index += 1
@@ -164,25 +145,9 @@ func _begin_wave() -> void:
 	_timer = 0.0
 	EventBus.wave_started.emit(_wave_index, cfg.total_count)
 
-## 按 special_ratio 把杂鱼与特感混入队列，再打乱顺序
+## 队列混编本体在 wave_fallback.gd（_queue 原对象传引用，随机序列不变）
 func _build_queue(cfg: WaveConfig) -> void:
-	_queue.clear()
-	if cfg.fodder_scene == null:
-		push_error("WaveSpawner: 波次 %d 缺少 fodder_scene。" % _wave_index)
-		return
-	var special_count: int = int(round(float(cfg.total_count) * clampf(cfg.special_ratio + _director_special, 0.0, 1.0)))
-	special_count = mini(special_count, cfg.total_count)
-	for _i: int in (cfg.total_count - special_count):
-		_queue.append(cfg.fodder_scene)
-	for _i: int in special_count:
-		var special: PackedScene = cfg.pick_special()
-		_queue.append(special if special != null else cfg.fodder_scene)
-	# Fisher-Yates 洗牌：让特感随机散布在波次中段
-	for i: int in range(_queue.size() - 1, 0, -1):
-		var j: int = _rng.randi_range(0, i)
-		var tmp: PackedScene = _queue[i]
-		_queue[i] = _queue[j]
-		_queue[j] = tmp
+	WaveFallback.build_queue(_queue, cfg, _wave_index, _director_special, _rng)
 
 func _tick_spawn(delta: float) -> void:
 	if _queue.is_empty():
@@ -211,7 +176,7 @@ func _spawn_next(cfg: WaveConfig) -> void:
 	var zombie: Node = pool.acquire()
 	if zombie == null:
 		return  # 池满，丢弃本次（队列已出队，等价于跳过）
-	var pos: Vector3 = _pick_spawn_position()
+	var pos: Vector3 = SpawnPoints.pick(_spawn_points_root, _player, min_player_distance, _rng, global_position)
 	var z3d: Node3D = zombie as Node3D
 	if z3d != null:
 		z3d.global_position = pos
@@ -226,17 +191,9 @@ func _spawn_next(cfg: WaveConfig) -> void:
 	_alive += 1
 	EventBus.zombie_count_changed.emit(_alive)
 
-## 难度曲线：波次乘数在出池后立刻施加（Zombie 的 _on_pool_acquired 已复位基础值）
+## 难度曲线本体在 spawn_difficulty.gd（出池后立刻施加）
 func _apply_difficulty(zombie: Node, cfg: WaveConfig) -> void:
-	var z: Zombie = zombie as Zombie
-	if z == null:
-		return
-	z.move_speed *= maxf(cfg.speed_multiplier, 0.1)
-	z.max_health *= maxf(cfg.health_multiplier, 0.1)
-	if z.health_node() != null:
-		var hp: HealthComponent = z.health_node()
-		hp.max_health = z.max_health
-		hp.reset_health()
+	SpawnDifficulty.apply(zombie, cfg)
 
 func _on_zombie_died(_zombie: Node, _killer: Node) -> void:
 	_alive = maxi(_alive - 1, 0)
@@ -272,20 +229,3 @@ func _get_pool(scene: PackedScene) -> ObjectPool:
 	_pools_root.add_child(pool)
 	_pools[scene] = pool
 	return pool
-
-func _pick_spawn_position() -> Vector3:
-	var candidates: Array[Vector3] = []
-	if _spawn_points_root != null:
-		for child: Node in _spawn_points_root.get_children():
-			var marker: Node3D = child as Node3D
-			if marker == null or not marker.visible:
-				continue
-			if _player != null and marker.global_position.distance_to(_player.global_position) < min_player_distance:
-				continue
-			candidates.append(marker.global_position)
-	if candidates.is_empty():
-		# 无可用刷怪点时在自身周围环形兜底，保证波次不会卡死
-		var angle: float = _rng.randf() * TAU
-		var radius: float = _rng.randf_range(10.0, 16.0)
-		return global_position + Vector3(cos(angle), 0.0, sin(angle)) * radius
-	return candidates[_rng.randi_range(0, candidates.size() - 1)]

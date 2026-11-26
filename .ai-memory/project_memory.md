@@ -363,7 +363,7 @@ D:\mygame\
 - ch02/ch03 有 0.5~1.5% 的 `lum<0.05` 像素，位置集中在 x≈230、y≈150 的工位显示器与扶梯深色扶手带，是真实深色物体（`MetalPlateWall` tint 0.34~0.42 乘烘焙 0.4 后落到 0.05 以下），不是死黑伪影。
 - `BuildSky.gd` 的 `below_hvar` 自检阈值 0.002 与实测 0.0008 不匹配，阈值需按目视正确态重标（目视楼群已清晰可辨）。
 - **顶点色上限是 1.0**：任何 `tint > 1.0` 都是死值，想更亮只能换更亮的材质。这一条限制决定了整套配色只能用「材质反照率 × ≤1.0 tint × 烘焙光」的乘积落进 [0,1]。
-- **PDF 正文不可提取**（39 FlateDecode 流全是内嵌字体数据，无 pdftotext/pip）。`单文件 ≤ 300 行` 等硬红线依据 `project_memory.md:14` 的记录执行，已全部满足（最大 `zombie.gd 298`）。
+- **PDF 正文不可提取**（39 FlateDecode 流全是内嵌字体数据，无 pdftotext/pip）。`单文件 ≤ 300 行` 等硬红线依据 `project_memory.md:14` 的记录执行，行数唯一认可口径 `[System.IO.File]::ReadAllLines`。2026-11-26 redline 清欠后实测：scripts 下无 .gd 超 300（最大 `zombie.gd 288`；历史记录「最大 zombie.gd 298」是 Get-Content 少计口径下的错值，见 §10）。
 
 ## 10. 踩坑速查
 
@@ -419,6 +419,7 @@ D:\mygame\
 | 贴墙家具背面与墙共面闪烁 | 位置用 `HALF_W − 半厚` 算，正好贴合 | 统一离墙 0.04 米 |
 | 远处的前台/招牌只有几十像素 | 距离 40 米 + fov75 = 4.31 px/米 | 把主体前移（前台 −21.4→−16.0）并加宽，不要靠拉 fov |
 | 玻璃底边一条纯暗红断层 | 玻璃底边与墙裙顶**精确共面** | 留 0.04 米间隙（玻璃高 `H-1.12`，底 0.94） |
+| `Get-Content x.gd` 数出的行数比真实少约 7%（hud.gd 310→332、zombie.gd 299→341） | PS5 的 `Get-Content` 默认按 GBK 解码 UTF-8，把「中文句号+换行」吞成一个字符，scripts 下 50 个 .gd 全部少计 | 行数唯一认可口径：`([System.IO.File]::ReadAllLines((Resolve-Path <path>))).Count`；禁止 `(Get-Content).Count` |
 | `Get-Content x.gd` 数出的行数比真实少一半（`light_baker.gd` 报 277 实际 412） | `Get-Content` 对无 BOM 的 UTF-8 + 混合换行计数不可靠 | 用 `([regex]::Matches([System.IO.File]::ReadAllText($p),"``n")).Count+1`，或 `cmd /c find /c /v """"` |
 | `Set-Content -Encoding utf8` 生成的 `.tscn` 报 `Parse Error: Expected '['` | 该开关写入 UTF-8 **BOM**（`ef bb bf`），Godot 不认 | `[System.IO.File]::WriteAllText($p, $t, (New-Object System.Text.UTF8Encoding($false)))` |
 | 改了 PNG 但截帧 sha256 逐字节不变 | Godot 读 `.godot/imported/*.ctex` 缓存，外部改图不触发重导入 | `Remove-Item .godot\imported\<name>.png-*.ctex, *.md5` 再 `--headless --import` |

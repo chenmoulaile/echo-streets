@@ -264,31 +264,12 @@ func _on_level_objective_completed() -> void:
 	if _state == GameState.PLAYING:
 		complete_level()
 
-# ── 存档（PDF：JSON 序列化到 user://）────────────────────────────
-
+# ── 存档（PDF：JSON 序列化到 user://）────
 func save_game() -> bool:
-	var payload: Dictionary = {
-		"version": 2,
-		"chapter_index": _chapter_index,
-		"chapter_total": Chapters.count(),
-		"level_index": _level_index,
-		"kill_count": _kill_count,
-		"player_health": _player_health(),
-		"saved_at": Time.get_datetime_string_from_system(),
-	}
-	return SaveIO.write(payload)
+	return SaveIO.write(SaveIO.build_payload(_chapter_index, Chapters.count(), _level_index, _kill_count, _player))
 
-## 读取存档。文件不存在或 JSON 损坏时返回空字典，不抛异常。
 func load_game() -> Dictionary:
 	return SaveIO.read()
 
 func has_save() -> bool:
 	return SaveIO.exists()
-
-func _player_health() -> float:
-	if _player == null or not _player.has_method(&"is_alive"):
-		return 0.0
-	var health: Node = _player.get_node_or_null(^"HealthComponent")
-	if health is HealthComponent:
-		return (health as HealthComponent).current_health()
-	return 0.0

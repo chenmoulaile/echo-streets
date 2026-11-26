@@ -41,8 +41,8 @@ var _shooter: Node3D
 var _mag_ammo: int = 0
 var _reserve_ammo: int = 0
 var _cooldown: float = 0.0            ## 距下一发可射的剩余秒数
-var _reload_left: float = 0.0         ## 换弹剩余秒数
-var _is_reloading: bool = false
+## 换弹状态机（is_active/left 与 start/cancel/tick/finish 全在 weapon_reload.gd）
+var _reload := WeaponReload.new()
 var _burst_left: int = 0              ## 点射剩余发数
 var _burst_timer: float = 0.0
 var _trigger_held: bool = false
@@ -76,7 +76,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _cooldown > 0.0:
 		_cooldown = maxf(_cooldown - delta, 0.0)
-	if _is_reloading:
+	if _reload.is_active:
 		_tick_reload(delta)
 	_tick_projectiles(delta)
 	# 全自动：按住即连发；点射：按 burst 节奏续发
@@ -123,7 +123,7 @@ func release_trigger() -> void:
 
 ## 尝试开火。返回是否真的打出一发。
 func try_fire() -> bool:
-	if data == null or _cooldown > 0.0 or _is_reloading:
+	if data == null or _cooldown > 0.0 or _reload.is_active:
 		return false
 	if _mag_ammo <= 0:
 		# 空仓自动换弹（PDF：换弹时机是核心博弈点，自动换弹降低空枪惩罚）
@@ -133,25 +133,16 @@ func try_fire() -> bool:
 	_fire_one_round()
 	return true
 
-## 开始换弹。返回是否真的开始。
 func start_reload() -> bool:
-	if data == null or _is_reloading:
-		return false
-	if _mag_ammo >= data.magazine_size or _reserve_ammo <= 0:
-		return false
-	_is_reloading = true
+	var started: bool = _reload.start(data, _mag_ammo, _reserve_ammo, _reset_burst)
+	return started
+
+func _reset_burst() -> void:
 	_burst_left = 0
-	_reload_left = data.effective_reload_time()
-	EventBus.reload_started.emit(_reload_left)
-	return true
 
 ## 打断换弹（切枪 / 死亡 / 手动取消）
 func cancel_reload(reason: int = ReloadCancelReason.MANUAL) -> void:
-	if not _is_reloading:
-		return
-	_is_reloading = false
-	_reload_left = 0.0
-	EventBus.reload_cancelled.emit()
+	_reload.cancel()
 
 ## 补充备弹（弹药拾取调用）。返回实际补充量。
 func add_reserve(amount: int) -> int:
@@ -174,16 +165,11 @@ func reserve_ammo() -> int:
 	return _reserve_ammo
 
 func is_reloading() -> bool:
-	return _is_reloading
+	return _reload.is_active
 
 ## 换弹进度 0.0~1.0（HUD 进度条用）
 func reload_progress() -> float:
-	if not _is_reloading or data == null:
-		return 0.0
-	var total: float = data.effective_reload_time()
-	if total <= 0.0:
-		return 1.0
-	return clampf(1.0 - _reload_left / total, 0.0, 1.0)
+	return _reload.progress(data)
 
 ## 枪口世界坐标（枪火特效挂点）
 func muzzle_position() -> Vector3:
@@ -269,39 +255,17 @@ func _find_shooter() -> Node3D:
 		node = node.get_parent()
 	return null
 
-# ── 换弹推进 ────────────────────────────────────────────────────
-
 func _tick_reload(delta: float) -> void:
-	_reload_left -= delta
-	if _reload_left > 0.0:
-		return
-	_finish_reload_step()
+	if _reload.tick(delta):
+		_finish_reload_step()
 
-## 逐发装填武器每完成一段只装 1 发并继续；整匣武器一次装满。
 func _finish_reload_step() -> void:
-	var need: int = data.magazine_size - _mag_ammo
-	var available: int = mini(need, _reserve_ammo)
-	if available <= 0:
-		_is_reloading = false
-		_reload_left = 0.0
-		EventBus.reload_finished.emit()
-		return
-	if data.reload_per_shell:
-		_mag_ammo += 1
-		_reserve_ammo -= 1
-		_broadcast_ammo()
-		if _mag_ammo < data.magazine_size and _reserve_ammo > 0:
-			# 单发装填时长 = 总时长 / 弹匣容量
-			_reload_left = data.effective_reload_time() / float(data.magazine_size)
-			EventBus.reload_started.emit(_reload_left)
-			return
-	else:
-		_mag_ammo += available
-		_reserve_ammo -= available
-		_broadcast_ammo()
-	_is_reloading = false
-	_reload_left = 0.0
-	EventBus.reload_finished.emit()
+	_reload.finish_step(data, _mag_ammo, _reserve_ammo, _apply_reload_result)
+
+func _apply_reload_result(mag: int, reserve: int) -> void:
+	_mag_ammo = mag
+	_reserve_ammo = reserve
+	_broadcast_ammo()
 
 func _broadcast_ammo() -> void:
 	EventBus.ammo_changed.emit(_mag_ammo, _reserve_ammo)
@@ -312,8 +276,7 @@ func reset_ammo() -> void:
 		return
 	_mag_ammo = data.magazine_size
 	_reserve_ammo = data.reserve_ammo
-	_is_reloading = false
-	_reload_left = 0.0
+	_reload.reset()
 	_cooldown = 0.0
 	_burst_left = 0
 	_trigger_held = false

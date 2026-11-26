@@ -15,6 +15,34 @@ extends RefCounted
 
 const SAVE_PATH: String = "user://save_echo_streets.json"
 
+## 组装存档 payload（原 GameManager.save_game 的字段组装段整体迁入）。
+## 字段集合与 version: 2 不得增删改 —— 旧存档靠字段名读，改动即弃档。
+static func build_payload(
+		chapter_index: int,
+		chapter_total: int,
+		level_index: int,
+		kill_count: int,
+		player: Node,
+	) -> Dictionary:
+	return {
+		"version": 2,
+		"chapter_index": chapter_index,
+		"chapter_total": chapter_total,
+		"level_index": level_index,
+		"kill_count": kill_count,
+		"player_health": _player_health(player),
+		"saved_at": Time.get_datetime_string_from_system(),
+	}
+
+## 玩家当前血量（原 GameManager._player_health）。玩家缺位或无血量组件时 0.0。
+static func _player_health(player: Node) -> float:
+	if player == null or not player.has_method(&"is_alive"):
+		return 0.0
+	var health: Node = player.get_node_or_null(^"HealthComponent")
+	if health is HealthComponent:
+		return (health as HealthComponent).current_health()
+	return 0.0
+
 ## 写存档。payload 由调用方组装（本层不关心字段语义）。
 ## 返回 false 表示打开失败（权限/磁盘），错误已 push_error。
 static func write(payload: Dictionary, path: String = SAVE_PATH) -> bool:
