@@ -57,6 +57,11 @@ func _run() -> void:
 	for i in range(8):
 		await get_tree().process_frame
 
+	# cutscene bundle：从标题屏 START 进来的真实一局会播开场过场（树被暂停），
+	# 这里跳过它，后面的断言才不受影响（规格 §5.4 验收 b）。
+	CutscenePlayer.skip_all()
+	await get_tree().process_frame
+
 	var cur: Node = get_tree().current_scene
 	_check(cur != null, "切场景后 current_scene 非空")
 	if cur != null:
