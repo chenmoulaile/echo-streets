@@ -20,6 +20,9 @@ extends Node3D
 
 const ChapterBuilder := preload("res://scripts/level/chapter_builder.gd")
 const Chapters := preload("res://scripts/level/chapters.gd")
+## 章节开场过场。必须在 chapter_started 发出前入树（规格 §5.4 接线），
+## 所以 ensure 在 _load_chapter 调用之前执行。
+const CutscenePlayer := preload("res://scripts/ui/cutscene_player.gd")
 const ZOMBIE_DIR := "res://scenes/"
 ## 特感权重固定 charger/bomber/screamer，与 data/wave_*.tres 的既有配比一致
 const SPECIAL_WEIGHTS: Array[float] = [0.45, 0.3, 0.25]
@@ -64,6 +67,7 @@ func _ready() -> void:
 	if _player == null:
 		push_error("Level: player_path 未解析到节点，关卡无法开始。")
 		return
+	CutscenePlayer.ensure(self)
 	_load_chapter(GameManager.chapter_index())
 	# 等一帧：Player/Weapon 的 _ready 与 Autoload 的信号连接全部完成后再启动，
 	# 否则首帧的 weapon_switched / ammo_changed 会打到还没接线的 HUD 上。

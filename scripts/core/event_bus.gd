@@ -89,3 +89,9 @@ signal run_started
 ## 玩家偏好变更（灵敏度 / 音量 / 操控方案）。面板每改一次发一次，
 ## 消费方（Player 的灵敏度、音频总线）主动重读 GameSettings，不做双向绑定。
 signal settings_changed
+
+# ── 章节开场过场事件 ────────────────────────────────────────────
+## 过场开始播放（章节序号从 0 起）。CutscenePlayer 发，探针/日志收。
+signal cutscene_started(chapter_index: int)
+## 过场结束（章节序号, 是否被跳过）。CutscenePlayer 发；跳过时 skipped 为 true。
+signal cutscene_ended(chapter_index: int, skipped: bool)
