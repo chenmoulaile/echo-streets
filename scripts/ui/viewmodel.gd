@@ -1,24 +1,25 @@
 ## 第一人称武器视图模型（viewmodel）：逐帧动画状态机 + 后坐位移 + 开镜位移 + 枪口定位。
 ## class_name: Viewmodel
 ## 挂载节点类型: TextureRect（由 HudWidgets 创建并加为子节点）
-## 素材来源: assets/sprites/viewmodel/ —— 两条管线并存：
+## 素材来源: assets/sprites/viewmodel/ —— 两把枪两条管线：
 ##   手枪 → tmp/VmUser.py，母图是**用户自己生图产出**的 D:\mygame\vm_pistol_idle.png
-##          （1248x512 洋红底，单手持枪、枪管指向左上）。223x188，24 色。
+##          （1248x512 洋红底，单手持枪、枪管指向左上）。229x188，24 色。
 ##          **不要再用参考帧几何覆盖它** —— 用户明确要求手枪用他生成的那张。
 ##          动作帧靠**绕握把旋转**合成（枪口下压/上跳），不是整张图平移：
 ##          纯平移在实机读成"枪掉下去了"，用户明确否过。
-##   霰弹枪 → tmp/VmRebuild.py + tmp/VmFrames3.py，几何沿用参考帧
-##          （tmp/fp_png/Shotgun__ShotgunIdle.png 464x275），只换材质与配色：
-##            1) 藏青手套 → 裸手肤色（明度 24/38/58/84 四档映射，保留体积分层）
-##            2) 中性灰枪身 → 深蓝灰自研配色（保明度排序，只换色相/饱和度）
-##          259x150，动作帧是整数像素平移。
+##   霰弹枪 → tmp/VmBoom.py，**BOOMDoA 1.10 主武器原版搬运**（星野的霰弹枪：
+##          藏青手套 + 白袖口 + 侧面挂红壳），保留原版配色与人物，不换色。
+##          原始帧 tmp/fp_png/Shotgun__Shotgun*.png 全部 1100x452 同画布同原点，
+##          动作是原画自带的（Fire2/Fire3 的枪右移 12/7 源像素是原版后坐），
+##          管线只做：共用画布裁切 → 整数 2 倍降采样 → 全局 32 色量化 → 杂点清理。
+##          316x196，29 色（13 帧共用一张调色板）。定位是 BA 特殊武器（见 data/weapon_shotgun.tres）。
+##   旧换色管线 tmp/VmRebuild.py + tmp/VmFrames3.py 已作废，**不要再运行**。
 ##   手枪换弹不画外挂弹匣：手枪弹匣在握把内，画一个外挂方块是错的。
 ## 透视铁律（这是"视角正确"的判据，别再走错）：
-##   参考帧是「枪管指向屏幕深处」的**强透视压缩**视角：枪身 bbox 112x250，
-##   高宽比 2.23，看到的是套筒**顶面与背面**，枪口在远处变小。
-##   早期版本的错误：拿 AI 生成的**纯侧视剖面**（高宽比 0.98）旋转 70 度硬凑
-##   「枪管竖直」—— 侧视图没有顶面，旋转只能得到一张转来转去的侧视图，
-##   于是枪管看起来「朝天花板」。判据不是角度数值，而是**有没有顶面透视**。
+##   两把枪的参考帧都是「枪管指向屏幕深处」的**强透视压缩**视角：看到的是枪身
+##   **顶面与背面**，枪口在远处变小。判据不是角度数值，而是**有没有顶面透视**。
+##   早期版本拿 AI 生成的纯侧视剖面旋转硬凑，只能得到一张转来转去的侧视图，
+##   枪管看起来「朝天花板」。
 ## 开镜（ADS）为什么只平移不缩放：
 ##   TextureRect 只能整数像素平移，缩放会让 NEAREST 采样丢整行/整列像素，
 ##   枪身出现断裂。所以开镜表现 = 整体平移到瞄准姿态 + 准星淡出，由 HUD 侧配合。
@@ -27,7 +28,7 @@
 ##   - texture_filter = NEAREST，禁止抗锯齿。
 ##   - 单文件不超过 300 行。
 ## 为什么不用 AnimatedSprite2D：viewmodel 需要按"状态 + 剩余时间"精确插值帧
-##   （换弹 1.35s 要铺满 4 帧、开火 0.24s 要播完 3 帧），AnimatedSprite2D 的
+##   （换弹要铺满 4 帧、开火 0.135s 要播完 3 帧、拔枪 0.22s 要播完 5 帧），AnimatedSprite2D 的
 ##   固定 fps 播放对不上不同武器的节奏，且无法在换弹中途被打断后复位。
 class_name Viewmodel
 extends TextureRect
@@ -35,50 +36,38 @@ extends TextureRect
 const DIR := "res://assets/sprites/viewmodel/"
 ## 开火帧序列的每帧停留时长（秒）。低于 0.03 在 60 帧下会跳过中间帧。
 const FIRE_FRAME_TIME := 0.045
-## 拔枪动画时长
+## 拔枪动画时长（5 帧均分，每帧约 44 毫秒）
 const DRAW_TIME := 0.22
 ## 后坐位移衰减速度（像素/秒）
 const KICK_RECOVER := 42.0
 ## 开镜时 viewmodel 的整像素位移。TextureRect 不能旋转（像素图旋转会撕裂），
-## 只能整体平移：向左把枪身往画面中轴收（手枪 228 → 208，枪口 57.6% → 53.5%），
-## 向下把枪口压到准星水平线附近，读成"举枪贴腮"。
+## 只能整体平移：向左把枪身往画面中轴收，向下把枪口压到准星水平线附近，读成"举枪贴腮"。
 ## 左移量取 20px（实测上限 30px）：再大开镜瞬间枪身会横移一大段，
-## 读成"甩枪"而不是举枪；20px 对应开镜后中心区占用 11.3% → 25.7%。
-## 注意这个左移是**开镜专用**：腰射时枪必须偏右（见下面 PISTOL 的落位说明），
+## 读成"甩枪"而不是举枪。实测（tmp/_vmpos.py）：手枪 240→220 枪口 60.1%→56.0%、
+## 中心区 2.7%→15.6%；霰弹枪 130→110 枪口 58.0%→53.8%、中心区 11.1%→17.2%。
+## 注意这个左移是**开镜专用**：腰射时枪必须偏右（见下面的落位说明），
 ## 开镜才收回来 —— 两者混用会让腰射状态也压在中轴上。
-## 共用副作用：这个常量两把枪共用。手枪 pos.x 从 206 右移到 228 之后，霰弹枪的
-##   开镜位置也跟着从 144 变成 138（枪口 49.6% → 48.3%，中心区 36.4% → 39.7%）。
-##   方向是一致的（开镜都比腰射更居中），霰弹枪腰射落位 158 未动，
-##   用户没抱怨过霰弹枪挡视野，所以不为此单独拆常量（拆了要多一个字段 + 分支）。
 const ADS_SHIFT := Vector2(-20.0, 10.0)
 ## 开镜位移的逼近速度（混合量/秒）。8.0 ≈ 0.125 秒到位，与 player_aim.gd 的
 ## ADS_TIME（0.12）同量级，枪身与 FOV 同步收拢。
 const ADS_BLEND_SPEED := 8.0
 
 ## 每把武器的贴图布局。pos 是 TextureRect 在 480x270 逻辑屏上的左上角，
-## muzzle 是枪口在该贴图内的像素坐标（VmUser.py / VmFrames3.py 打印，不要手量）。
+## muzzle 是枪口在该贴图内的像素坐标（VmUser.py / VmBoom.py 打印，不要手量）。
 ## 落位原则：贴图**底边与屏幕底边齐平**（pos.y = 270 - 贴图高），前臂由屏幕底边出画。
 ##
-## 横向落位（用户 m11558：不要把枪械和手臂放在视角正中央，参考 BOOM 的主武器；
-##   后续复核：照抄 BOOM 的 53.5% 实机仍挡中间视野，所以**不能对齐参考值，要继续右移**）：
-##   基准量的是 BOOM `Shotgun__ShotgunIdle.png`（主武器）归一化到 480x270 的结果 ——
-##   枪口 x = 53.5%（偏右 3.5%）、中心区占用率（x[40-60%] y[35-75%] 的像素面积占比）
-##   = 21.6%。用户明确说**不要参考 BOOM 的手枪**，因为手枪枪口在 47.8%（居中）。
-##   实测扫描（贴图 229x188、pos.y=82、脚本 tmp/_vmpos.py，可重跑）：
-##     pos.x 206 → 枪口 53.0% 中心区 27.0% 右边界 80.0%
-##     pos.x 216 → 枪口 55.1% 中心区 20.2% 右边界 82.1%
-##     pos.x 222 → 枪口 56.4% 中心区 15.9% 右边界 83.3%
-##     pos.x 228 → 枪口 57.6% 中心区 11.3% 右边界 84.6%   ← 取这个
+## 横向落位（用户原话：「现在的枪械还是太在中间了，修改一些」+「参考 BOOM 主武器的构图」）：
+##   两个口径一起量（tmp/_vmpos.py，可重跑）：枪口屏幕 x%、中心区占用率
+##   （x[40-60%] y[35-75%] 的像素面积占比）、准星 40x40 框内的不透明像素数（必须为 0）。
+##   用户明确说**不要参考 BOOM 的手枪**，因为手枪枪口在 47.8%（居中）。
+##   手枪实测（贴图 229x188、pos.y=82）：
+##     pos.x 228 → 枪口 57.6% 中心区 11.3% 右边界 84.6%   （上一版，用户仍嫌居中）
 ##     pos.x 234 → 枪口 58.9% 中心区  6.4% 右边界 85.8%
-##     pos.x 240 → 枪口 60.1% 中心区  2.7% 右边界 87.1%
-##   为什么是 228：枪口 57.6% 落在 57~60% 目标带的中段（再往右枪会顶到画面右缘，
-##   准星左侧的枪身占比过低，读成"枪飘出去了"）；中心区占用从 27.0% 砍到 11.3%，
-##   用户抱怨的"挡住中间视野"直接消失；右边界 84.6% 仍留 15% 屏宽余量，
-##   不贴死右边缘（贴死会看起来像断臂）。我们这张图手臂质量占枪身 36.9%
-##   （BOOM 主武器只有 0.4%），中心区占用不可能压到 BOOM 同值 —— 能对齐的只有
-##   "枪口偏右"这件事本身，不能对齐具体百分比。
-## 纵向：82 + 188 = 270，底边与屏幕底边齐平；枪口落在 (276.6, 114)，
-##   高于准星中心（240,135）21px，照参考帧对齐（参考帧枪口在画幅 42% 高度、准星 50%）。
+##     pos.x 236 → 枪口 59.3% 中心区  4.8% 右边界 86.3%
+##     pos.x 240 → 枪口 60.1% 中心区  2.7% 右边界 87.1%   ← 取这个
+##     pos.x 244 → 枪口 61.0% 中心区  1.4% 右边界 87.9%
+##   240 把枪口压到 59~61% 目标带的中段，贴图右缘 469 仍在画内（留 11px），
+##   不透明右缘 418 留 62px 余量，不贴死右边缘（贴死会看起来像断臂）。
 const PISTOL := {
 	"idle": ["vm_pistol_idle.png"],
 	"fire": ["vm_pistol_fire1.png", "vm_pistol_fire2.png", "vm_pistol_fire3.png"],
@@ -87,22 +76,29 @@ const PISTOL := {
 	"draw": ["vm_pistol_draw.png"],
 	"dry": "vm_pistol_dry.png",
 	"size": Vector2(229.0, 188.0),
-	"pos": Vector2(228.0, 82.0),
+	"pos": Vector2(240.0, 82.0),
 	"muzzle": Vector2(48.6, 32.0),
 }
+## 霰弹枪（BOOM 主武器原版帧）。降姿帧（换弹/拔枪前段）的左前臂会伸到贴图最左，
+## 右手入画时右臂伸到贴图最右，所以画布 316 宽，idle 枪身只占其中 x[64,295]。
+## 实测（贴图 316x196、pos.y=74、枪口在贴图内 x=148.3）：
+##   pos.x 116 → 枪口 55.1% 中心区 17.4%   准星框内 9px（挡准星，否）
+##   pos.x 124 → 枪口 56.7% 中心区 13.9%   准星框内 0px
+##   pos.x 130 → 枪口 58.0% 中心区 11.1%   准星框内 0px   ← 取这个
+##   pos.x 134 → 枪口 58.8% 中心区  8.7%   （超出 55~58% 目标带）
+## 130 的不透明右缘在 88.5%，留 55px 余量。中心区压不到 BOOM 自己的 21.6% 以下太多：
+## 这把枪的枪身本身就是 232px 宽（占屏宽 48%），枪口落在 58% 时枪身必然切进中心区右半。
 const SHOTGUN := {
 	"idle": ["vm_shotgun_idle.png"],
-	"fire": ["vm_shotgun_fire1.png", "vm_shotgun_fire2.png", "vm_shotgun_fire3.png",
-		"vm_shotgun_fire4.png", "vm_shotgun_fire5.png"],
-	"reload": ["vm_shotgun_reload1.png", "vm_shotgun_reload2.png"],
-	"draw": ["vm_shotgun_draw.png"],
-	"dry": "vm_shotgun_idle.png",
-	"size": Vector2(259.0, 150.0),
-	# 与手枪同一口径：枪口对齐 BOOM 主武器的 53.5%。实测扫描（贴图 259x150、
-	# pos.y=120）：x=121 → 枪口 45.7%（压中轴，就是用户否掉的那种）、
-	# x=150 → 51.8%、x=158 → 53.4%。取 158，中心区占用 18.6%。
-	"pos": Vector2(158.0, 120.0),
-	"muzzle": Vector2(93.9, 0.0),
+	"fire": ["vm_shotgun_fire1.png", "vm_shotgun_fire2.png", "vm_shotgun_fire3.png"],
+	"reload": ["vm_shotgun_reload1.png", "vm_shotgun_reload2.png",
+		"vm_shotgun_reload3.png", "vm_shotgun_draw5.png"],
+	"draw": ["vm_shotgun_draw1.png", "vm_shotgun_draw2.png", "vm_shotgun_draw3.png",
+		"vm_shotgun_draw4.png", "vm_shotgun_draw5.png"],
+	"dry": "vm_shotgun_dry.png",
+	"size": Vector2(316.0, 196.0),
+	"pos": Vector2(130.0, 74.0),
+	"muzzle": Vector2(148.3, 58.0),
 }
 
 enum State { IDLE, FIRE, RELOAD, DRAW }
@@ -165,10 +161,7 @@ func _process(delta: float) -> void:
 		State.FIRE:
 			_tick_fire(delta)
 		State.DRAW:
-			_draw_left = maxf(_draw_left - delta, 0.0)
-			if _draw_left <= 0.0:
-				_state = State.IDLE
-				texture = (_textures["idle"] as Array)[0]
+			_tick_draw(delta)
 		State.RELOAD:
 			_tick_reload(delta)
 		_:
@@ -186,6 +179,18 @@ func _tick_fire(delta: float) -> void:
 		return
 	texture = frames[_fire_index]
 	_fire_left = FIRE_FRAME_TIME
+
+## 拔枪：帧序号按已播时间占比取（BOOM 的 Draw1→Draw11 等距取的 5 帧）。
+## 旧版只停在第 1 帧，0.22 秒里枪是「瞬间出现」的，没有抬起来的过程。
+func _tick_draw(delta: float) -> void:
+	_draw_left = maxf(_draw_left - delta, 0.0)
+	var frames: Array = _textures["draw"]
+	if frames.size() > 1:
+		var ratio: float = clampf(1.0 - _draw_left / DRAW_TIME, 0.0, 1.0)
+		texture = frames[mini(int(ratio * float(frames.size())), frames.size() - 1)]
+	if _draw_left <= 0.0:
+		_state = State.IDLE
+		texture = (_textures["idle"] as Array)[0]
 
 func _tick_reload(delta: float) -> void:
 	_reload_left = maxf(_reload_left - delta, 0.0)
@@ -229,7 +234,7 @@ func play_fire() -> void:
 	if not frames.is_empty():
 		texture = frames[0]
 
-## 空仓：换成"空仓"帧（手枪有专门的空仓姿势）
+## 空仓：换成"空仓"帧（手枪有专门的空仓姿势，霰弹枪是 idle 下沉 2px）
 func play_dry() -> void:
 	_state = State.IDLE
 	var dry_tex: Texture2D = _textures["dry"]

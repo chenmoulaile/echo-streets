@@ -28,6 +28,9 @@ func _test_autoloads() -> void:
 
 func _test_input_actions() -> void:
 	InputSetup.ensure_defaults()
+	# aim / bash 的物理键归 apply_scheme 独占管理（见 input_setup.gd:56），
+	# ensure_defaults 故意不碰它们 —— 这里必须先落一次默认方案再断言齐全。
+	InputSetup.apply_scheme(0)
 	var missing: Array[StringName] = InputSetup.missing_actions()
 	_check(missing.is_empty(), "InputMap 动作齐全（缺失: %s）" % str(missing))
 

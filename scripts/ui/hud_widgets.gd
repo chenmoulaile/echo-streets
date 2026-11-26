@@ -1,5 +1,5 @@
 ## HUD 的"战斗读数"部件：血量 / 弹药 / 准星 / 命中反馈 / 受击红闪 /
-## 枪械贴图 / 枪口火光。
+## 枪械贴图 / 枪口火光 / 武器名标签。
 ## class_name: HudWidgets
 ## 挂载节点类型: Control（由 Hud 用代码创建并铺满全屏）
 ##
@@ -56,6 +56,7 @@ var _health_bar: HealthBar
 var _health_text: Label
 var _ammo_text: Label
 var _reserve_text: Label
+var _weapon_text: Label
 var _crosshair: Crosshair
 var _hit_marker: HitMarker
 var _viewmodel: Viewmodel
@@ -109,6 +110,11 @@ func _build_ammo() -> void:
 	_reserve_text.size = Vector2(76.0, 13.0)
 	_reserve_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_reserve_text)
+	# 武器名压在备弹下方（右上角弹药块的第三行）：BA 武器带「BA」前缀并点亮琥珀色
+	_weapon_text = _label(Vector2(392.0, 47.0), "", 9, COL_TEXT_DIM)
+	_weapon_text.size = Vector2(76.0, 13.0)
+	_weapon_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(_weapon_text)
 
 func _build_weapon_icon() -> void:
 	_viewmodel = Viewmodel.new()
@@ -224,11 +230,17 @@ func set_ammo(mag_ammo: int, reserve_ammo: int) -> void:
 	if _reserve_text != null:
 		_reserve_text.text = "/ %d" % reserve_ammo
 
-## 切枪：viewmodel 换成对应武器的帧组（手枪 229x188 / 霰弹枪 259x150，落位不同）
+## 切枪：viewmodel 换成对应武器的帧组（手枪 229x188 / 霰弹枪 316x196，落位不同），
+## 并刷新武器名标签
 func set_weapon(data: WeaponData) -> void:
 	if _viewmodel == null or data == null:
 		return
 	_viewmodel.set_weapon(data.shotgun_viewmodel)
+	# BA 武器（WeaponClass.BA_ITEM）名字前加「BA」并点亮琥珀色，一眼认出特殊武器
+	var is_ba: bool = data.weapon_class == WeaponData.WeaponClass.BA_ITEM
+	if _weapon_text != null:
+		_weapon_text.text = ("BA " if is_ba else "") + data.display_name
+		_weapon_text.add_theme_color_override("font_color", COL_ACCENT if is_ba else COL_TEXT_DIM)
 
 ## 开镜：枪身平移到瞄准姿态 + 准星收拢淡出。两者必须同时驱动 ——
 ## 只动枪会让准星压在瞄准点上，只动准星会让枪留在腰射位置。

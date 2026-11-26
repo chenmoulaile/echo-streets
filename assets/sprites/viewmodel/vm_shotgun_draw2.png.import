@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b1tq5dengkyb4"
-path="res://.godot/imported/vm_shotgun_fire5.png-556e2fc2bd3cc39adde3e9b1050aaecb.ctex"
+uid="uid://ddb3xigt4t7a6"
+path="res://.godot/imported/vm_shotgun_draw2.png-b1eed2cda491ee23aea33d80879da51b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/viewmodel/vm_shotgun_fire5.png"
-dest_files=["res://.godot/imported/vm_shotgun_fire5.png-556e2fc2bd3cc39adde3e9b1050aaecb.ctex"]
+source_file="res://assets/sprites/viewmodel/vm_shotgun_draw2.png"
+dest_files=["res://.godot/imported/vm_shotgun_draw2.png-b1eed2cda491ee23aea33d80879da51b.ctex"]
 
 [params]
 

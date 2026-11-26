@@ -5,19 +5,20 @@
 
 [resource]
 script = ExtResource("2_8gcjp")
-display_name = "SHOTGUN"
+display_name = "HOSHINO SG"
+weapon_class = 2
 shotgun_viewmodel = true
 hud_texture = ExtResource("1_yfij4")
-rounds_per_minute = 92.0
-pellets = 8
-spread_degrees = 6.5
-damage = 11.0
-weakspot_multiplier = 1.5
+rounds_per_minute = 100.0
+pellets = 10
+spread_degrees = 6.0
+damage = 14.0
+weakspot_multiplier = 1.6
 max_range = 40.0
-recoil = 3.6
-magazine_size = 6
-reserve_ammo = 24
-max_reserve_ammo = 48
-reload_time = 2.4
+recoil = 4.0
+magazine_size = 8
+reserve_ammo = 32
+max_reserve_ammo = 56
+reload_time = 2.2
 reload_per_shell = true
 muzzle_velocity = 410.0
