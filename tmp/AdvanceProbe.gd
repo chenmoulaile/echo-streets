@@ -39,6 +39,29 @@ func _wait_scene() -> Node:
 				return cs
 	return null
 
+## 触发通关信号。BOSS 扣留（chapter_clear_held）生效时这次信号会被吞——
+## 按规格走 BOSS 通关路径：debug_spawn 出 BOSS 击杀，扣留解除后补一次信号。
+## 断言数不变（本函数不做 _check）。
+func _trigger_clear(level: Node) -> void:
+	EventBus.all_waves_cleared.emit()
+	await get_tree().create_timer(0.3).timeout
+	if GameManager.state() != GameManager.GameState.PLAYING:
+		return
+	if not GameManager.chapter_clear_held:
+		return
+	if level == null or not is_instance_valid(level):
+		return
+	var enc: Node = level.get_node_or_null("BossEncounter")
+	if enc == null:
+		return
+	var boss: Node = enc.call("debug_spawn")
+	if boss == null:
+		return
+	var player: Node = get_tree().get_first_node_in_group(GameLayers.GROUP_PLAYER)
+	boss.call("take_damage", 999999.0, false, player)
+	await get_tree().create_timer(0.3).timeout
+	EventBus.all_waves_cleared.emit()
+
 func _chapter_id(level: Node) -> String:
 	if level == null:
 		return "<null>"
@@ -58,8 +81,8 @@ func run() -> void:
 	_check(_chapter_id(level) == "chapter_01", "第一章 id 应为 chapter_01，实际 %s" % _chapter_id(level))
 	_check(GameManager.state() == GameManager.GameState.PLAYING, "第一章应处于 PLAYING")
 
-	# 触发通关信号 → GameManager._on_all_waves_cleared 应自动进第二章
-	EventBus.all_waves_cleared.emit()
+	# 触发通关信号 → GameManager._on_all_waves_cleared 应自动进第二章（若被 BOSS 扣留则走 _trigger_clear 内的 BOSS 通关路径）
+	await _trigger_clear(level)
 	level = await _wait_scene()
 	_check(level != null, "换章后场景未就绪")
 	if level == null:
@@ -71,7 +94,7 @@ func run() -> void:
 	_check(is_equal_approx(Engine.time_scale, 1.0), "换章后 time_scale 应复位为 1.0")
 	_check(get_tree().paused == false, "换章后不应处于暂停")
 
-	EventBus.all_waves_cleared.emit()
+	await _trigger_clear(level)
 	level = await _wait_scene()
 	await get_tree().create_timer(0.5).timeout
 	_check(_chapter_id(level) == "chapter_03", "第三章 id 应为 chapter_03，实际 %s" % _chapter_id(level))
@@ -82,7 +105,7 @@ func run() -> void:
 	level = await _wait_scene()
 	await get_tree().create_timer(0.5).timeout
 	_check(_chapter_id(level) == "chapter_04", "末章 id 应为 chapter_04，实际 %s" % _chapter_id(level))
-	EventBus.all_waves_cleared.emit()
+	await _trigger_clear(level)
 	await get_tree().create_timer(0.4).timeout
 	_check(GameManager.state() == GameManager.GameState.LEVEL_COMPLETE,
 		"末章清空后应进入 LEVEL_COMPLETE，实际 %d" % int(GameManager.state()))

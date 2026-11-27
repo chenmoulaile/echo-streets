@@ -1,0 +1,59 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/boss/boss_base.gd" id="1_boss"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_hp"]
+[ext_resource type="Shader" path="res://shaders/zombie_hit_flash.gdshader" id="3_flash"]
+[ext_resource type="Texture2D" path="res://assets/sprites/zombie_frames/boss_01_idle_0.png" id="4_tex"]
+[ext_resource type="Script" path="res://scripts/enemies/zombie_sprite.gd" id="5_spr"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_boss"]
+radius = 0.55
+height = 2.3
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_boss"]
+render_priority = 0
+shader = ExtResource("3_flash")
+shader_parameter/albedo_texture = ExtResource("4_tex")
+shader_parameter/sprite_size = Vector2(128, 128)
+shader_parameter/flip_h = null
+shader_parameter/flash_amount = null
+shader_parameter/flash_color = null
+shader_parameter/tint_color = null
+shader_parameter/tint_amount = null
+shader_parameter/overexposure = null
+shader_parameter/rim_boost = null
+shader_parameter/flash_power = null
+shader_parameter/alpha_cutoff = null
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_boss"]
+radius = 0.28
+
+[node name="Boss" type="CharacterBody3D"]
+script = ExtResource("1_boss")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0)
+shape = SubResource("CapsuleShape3D_boss")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("2_hp")
+
+[node name="Sprite3D" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.344, 0)
+material_override = SubResource("ShaderMaterial_boss")
+pixel_size = 0.021
+billboard = 1
+alpha_cut = 1
+texture_filter = 0
+texture = ExtResource("4_tex")
+script = ExtResource("5_spr")
+frame_prefix = "boss_01"
+
+[node name="Weakspot" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Weakspot"]
+shape = SubResource("SphereShape3D_boss")

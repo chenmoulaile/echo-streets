@@ -47,6 +47,11 @@ var _is_slowmo_active: bool = false
 ##   先于场景节点收到 _unhandled_input），面板来不及抢。所以必须有一个显式开关。
 var ui_modal: bool = false
 
+## 章节 BOSS 高潮段扣留：true 时 all_waves_cleared 不推进章节（等 BOSS 死亡）。
+## 由 BossEncounter 写入（高潮段开始置 true，BOSS 或玩家死亡置 false），
+## start_level() 复位。审计 §4 契约。
+var chapter_clear_held: bool = false
+
 ## 关卡引用（bind_level 注入，可为空）
 var _player: Node
 var _wave_spawner: WaveSpawner
@@ -91,6 +96,7 @@ func is_playing() -> bool:
 func start_level(player: Node = null, spawner: WaveSpawner = null, director: Director = null) -> void:
 	bind_level(player, spawner, director)
 	_kill_count = 0
+	chapter_clear_held = false
 	EventBus.kill_count_changed.emit(_kill_count)
 	_set_state(GameState.PLAYING)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -201,6 +207,8 @@ func _on_wave_started(wave_index: int, _total_count: int) -> void:
 	_level_index = wave_index
 
 func _on_all_waves_cleared() -> void:
+	if chapter_clear_held:
+		return
 	if _state != GameState.PLAYING:
 		return
 	# 本章所有波次打完：有下一章就换章，没有才判定 demo 通关。
@@ -263,6 +271,13 @@ func _on_level_objective_completed() -> void:
 	# 推进型关卡（非守点）用目标完成信号触发通关
 	if _state == GameState.PLAYING:
 		complete_level()
+
+## BOSS 死亡后的通关入口。护卫（本波普通丧尸）还没打完时直接返回——
+## BOSS 比护卫先死不能跳过剩余波次，等波次自然走完从 all_waves_cleared 进来。
+func request_chapter_clear() -> void:
+	if _wave_spawner != null and _wave_spawner.current_phase() != WaveSpawner.Phase.FINISHED:
+		return
+	_on_all_waves_cleared()
 
 # ── 存档（PDF：JSON 序列化到 user://）────
 func save_game() -> bool:

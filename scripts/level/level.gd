@@ -23,6 +23,9 @@ const Chapters := preload("res://scripts/level/chapters.gd")
 ## 章节开场过场。必须在 chapter_started 发出前入树（规格 §5.4 接线），
 ## 所以 ensure 在 _load_chapter 调用之前执行。
 const CutscenePlayer := preload("res://scripts/ui/cutscene_player.gd")
+## 章节 BOSS 触发器与血条（审计 §4：新 UI/导演节点一律自装，不碰 hud.gd）
+const BossEncounter := preload("res://scripts/boss/boss_encounter.gd")
+const BossBar := preload("res://scripts/ui/boss_bar.gd")
 const ZOMBIE_DIR := "res://scenes/"
 ## 特感权重固定 charger/bomber/screamer，与 data/wave_*.tres 的既有配比一致
 const SPECIAL_WEIGHTS: Array[float] = [0.45, 0.3, 0.25]
@@ -69,6 +72,9 @@ func _ready() -> void:
 		return
 	CutscenePlayer.ensure(self)
 	_load_chapter(GameManager.chapter_index())
+	# BOSS 触发器与血条：_load_chapter 之后接线（规格 §5.2），与开场过场共存
+	BossEncounter.ensure(self, _spawner)
+	BossBar.ensure(self)
 	# 等一帧：Player/Weapon 的 _ready 与 Autoload 的信号连接全部完成后再启动，
 	# 否则首帧的 weapon_switched / ammo_changed 会打到还没接线的 HUD 上。
 	await get_tree().process_frame

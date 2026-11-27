@@ -195,6 +195,27 @@ func _spawn_next(cfg: WaveConfig) -> void:
 func _apply_difficulty(zombie: Node, cfg: WaveConfig) -> void:
 	SpawnDifficulty.apply(zombie, cfg)
 
+## 池外刷怪入口（BOSS 召唤物 / 特感呼叫共用，审计 §4 契约，签名不得改）。
+## 与波次刷怪同一池化管线：走 _get_pool().acquire()，落位 pos，cfg 非空时施加难度；
+## 计入 _alive 存活数并广播。池耗尽返回 null。
+func spawn_external(scene: PackedScene, pos: Vector3, cfg: WaveConfig = null) -> Node:
+	if scene == null:
+		return null
+	var pool: ObjectPool = _get_pool(scene)
+	if pool == null:
+		return null
+	var unit: Node = pool.acquire()
+	if unit == null:
+		return null
+	var u3d: Node3D = unit as Node3D
+	if u3d != null:
+		u3d.global_position = pos
+	if cfg != null:
+		_apply_difficulty(unit, cfg)
+	_alive += 1
+	EventBus.zombie_count_changed.emit(_alive)
+	return unit
+
 func _on_zombie_died(_zombie: Node, _killer: Node) -> void:
 	_alive = maxi(_alive - 1, 0)
 	EventBus.zombie_count_changed.emit(_alive)

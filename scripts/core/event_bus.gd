@@ -95,3 +95,14 @@ signal settings_changed
 signal cutscene_started(chapter_index: int)
 ## 过场结束（章节序号, 是否被跳过）。CutscenePlayer 发；跳过时 skipped 为 true。
 signal cutscene_ended(chapter_index: int, skipped: bool)
+
+# ── BOSS 事件（boss bundle 新增）─────────────────────────────
+## BOSS 已生成（BOSS 节点, 标题, 最大血量）。BossBar 收到后显示血条。
+signal boss_spawned(boss: Node, title: String, max_health: float)
+## BOSS 血量变化（当前, 上限）。BossBar 刷新填充。
+signal boss_health_changed(current: float, max_value: float)
+## BOSS 跨越阶段阈值（BOSS 节点, 新阶段 1~3）。BossBar 播对应 hint。
+signal boss_phase_changed(boss: Node, phase: int)
+## BOSS 死亡（BOSS 节点, 击杀者）。BossEncounter 据此清算召唤物并解除通关扣留。
+## 注意：BOSS 不发 zombie_died（审计 §4，会扣坏 WaveSpawner 存活计数）。
+signal boss_died(boss: Node, killer: Node)
