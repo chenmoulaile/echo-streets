@@ -15,6 +15,8 @@
 
 每章五段式节奏：整备（找补给 / 按 `E` 提前开门）→ 推进 → 事件（尸潮 / 特感组合 / 守点）→ 喘息 → 高潮（BOSS）。波次由 `scripts/level/chapter_beats.gd` 的节拍表驱动，`ChapterData.waves` 现建，不使用 `data/wave_N.tres`。
 
+四种特感各有专属技能（`scripts/enemies/zombie_charger/bomber/screamer/dragger.gd`）：冲锋者直线冲撞击倒（前摇可打断）、自爆者近身引信自爆（弱点命中即原地引爆、不连锁）、尖啸者呼叫尸群（全局 6 秒限流）、拖曳者长舌钩拽拉近。打完第 4 章弹出结算屏（击杀数 / 用时 / 章节数，`R` 重开）。
+
 ## 操作
 
 两套方案，设置面板（`O`）里可随时切换，切换即重绑 InputMap：
@@ -32,10 +34,10 @@
 ## 目录
 
 ```
-assets/     贴图、材质、精灵帧（丧尸 80 帧、viewmodel 20 帧）
+assets/     贴图、材质、精灵帧（丧尸 110 帧 + BOSS 55 帧、viewmodel 20 帧）
 data/       WeaponData 资源（伤害、射速、散布、后坐）
-docs/       美术生图提示词库
-scenes/     8 个场景：title / main / player / wave_spawner / director / 四种丧尸
+docs/       美术生图提示词库、规格审计、交付说明
+scenes/     9 个场景：title / main / player / wave_spawner / director / boss / 五种丧尸
 scripts/    core（事件总线、输入、存档、设置）level（章节构建、光照烘焙）player weapons enemies ui
 shaders/    丧尸受击闪白、像素后期、全景天空旋转
 tmp/        素材管线脚本（Python / C# / GDScript）。图片与截帧不入库，只留脚本
@@ -50,11 +52,22 @@ godot --path .
 
 导出 Windows 桌面端：`export_presets.cfg` 已配好单文件内嵌 pck，产物在 `build/`（不入库）。
 
+导出 Web 版（nothreads 变体，无需 COOP/COEP 响应头，所有现代浏览器可跑）：
+
+```powershell
+mkdir build\web                          # 目标目录必须先存在，否则导出报错
+godot --path . --headless --export-release "Web" "D:/mygame/build/web/index.html"
+# 本地试玩：Web 版必须经 HTTP 访问（file:// 无法加载 pck）
+python -m http.server 8137 --bind 127.0.0.1 --directory build\web
+# 浏览器打开 http://127.0.0.1:8137/
+```
+
 ## 素材管线
 
 `assets/` 下的成品全部由 `tmp/` 里的脚本生成，脚本入库、中间图不入库，所以整条链路可复现：
 
 - 丧尸帧：`tmp/ZombieAnim.cs` → 5 状态 20 帧 x 4 变体 = 80 张 128x96
+- 拖曳者：ModelScope Qwen-Image 生成立绘（`tmp/gen/dragger/`，洋红底）→ `tmp/DraggerFrames.cs`（洋红抠图 + 最大连通域除影 + KMeans 32 + 30 帧整数平移）→ 96x96 一图 + 30 帧
 - viewmodel：`tmp/VmRebuild.py`（掩码换材质）→ `tmp/VmFrames3.py`（降采样 + 量化）→ 20 帧
 - 天空：`tmp/BuildSky.gd` → 2048x1024 等距柱状
 

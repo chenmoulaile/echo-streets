@@ -13,8 +13,8 @@
 | 渲染 | Compatibility（OpenGL 3.3，实测 Intel Arc Graphics） |
 | 语言 | GDScript，**单文件 ≤ 300 行（PDF 硬红线）** |
 | 需求来源 | `C:\Users\chenk\Downloads\像素丧尸FPS游戏开发流程.pdf` |
-| 当前阶段 | **Phase 2 四章 demo 已闭环 + Windows 桌面端已导出**（4 章 × 5 波 + 章节推进 + 章节横幅 + 照片级场景 + 丧尸 5 状态动画 + 伪 3D 像素 viewmodel + 全场景材质像素化 + `palette_levels 12` 后处理） |
-| 导出产物 | `build\echo-streets.exe`（单文件内嵌 pck，121561672 B / 约 121 MB） |
+| 当前阶段 | **Phase 2 四章 demo 最高质量闭环（WF-20261129）**：五段式节奏 + 章节过场 + 四 BOSS + 四特感专属技能 + 补给箱 + 结算屏 + E2E 全流程探针 + Web 版导出（详见 docs/wf/delivery_20261129.md） |
+| 导出产物 | 桌面 `build\echo-streets.exe`（142467760 B / 约 136 MB，2026-11-29 19:18）+ Web `build\web\`（nothreads：index.wasm 39.5 MB + index.pck 33.3 MB） |
 
 ## 1.1 四章一览
 
@@ -293,6 +293,20 @@ D:\mygame\
 
 # 15. 导出 Windows 桌面端（单文件内嵌 pck）
 & $GODOT --path D:\mygame --headless --export-release "Windows Desktop" "D:/mygame/build/echo-streets.exe"
+
+# 16. specials 批次验收（四特感技能，33 断言）
+& $GODOT --path D:\mygame --headless res://tmp/wf_specials_runner.tscn
+
+# 17. E2E 全流程（冷启动过场 → 四章四 BOSS → 结算屏 → R 重开，18 断言）
+& $GODOT --path D:\mygame --headless res://tmp/e2e_runner.tscn
+
+# 18. 导出 Web 版（nothreads；build/web 目录必须先建，否则报「目标文件夹不存在」）
+mkdir build\web
+& $GODOT --path D:\mygame --headless --export-release "Web" "D:/mygame/build/web/index.html"
+
+# 19. Web 冒烟（无窗口）：python http.server 起在 build/web + headless Edge
+#     注意 --virtual-time-budget 会抢跑真实渲染，必须用 CDP 按真实时间截：
+#     tmp/web_cdp_smoke.py（手写 RFC6455 客户端，起 Edge 加 --remote-debugging-port=9223）
 ```
 
 **交付纪律见第 7 节开头**（每次交付必须重导 exe + 四步取证），此处不再重复。
@@ -349,8 +363,8 @@ D:\mygame\
 
 ## 9. 已知限制（未实现 / 未验证）
 
-- **拖曳者（zombie_dragger）**仍是旧版 449B 占位图，AI 生图两次因内容审核失败（prompt 含"断腿血淋淋"），未做像素化重制，也未进 `wave_config` 的 `special_scenes`。
-- **自爆者 / 尖啸者 / 冲锋者**只有立绘与速度/血量/伤害差异，**专属技能未实现**（自爆 AoE、尖啸召唤、冲锋突进）。批次 D `specials` 待做。
+- **四特感专属技能已全部落地（WF-20261129）**：charger 冲锋撞飞 / bomber 引信自爆（弱点即引爆、不连锁）/ screamer 呼叫尸群（全局 6s 限流）/ dragger 长舌钩拽；`wf_specials_runner` 33/0。爆炸公式与钩拽掩码对审计 spec 有文档化修正（见 delivery_20261129.md §4）。
+- **拖曳者素材已重制**：ModelScope Qwen-Image MCP 生成立绘（2048×2048 洋红底）→ `tmp/DraggerFrames.cs` → 96×96 主图 + 30 帧。**MiniMax MCP 端点不可用**（refs 强校验 + 上游异常），不要再用。
 - **章节 BOSS 已全部落地**（ch01 RIOT ECHO / ch02 BREAKER / ch03 CHOIR / ch04 ECHO PRIME），三阶段 + 机制反转（SEAL / FACE_FLIP / linked_shield / core_swap）+ 血条 + 触发扣留。ch02/ch03 用 boss_01 换色变体（BossRecolor.cs），ch04 用 boss_echo.png2.png。
 - **五段式节奏 + 弹药补给箱已落地**（`chapter_beats.gd` 节拍表 + `ammo_crate.gd`/`supply_layer.gd`），章节数学上可打完。波次由 `ChapterBeats` 驱动，非 `data/wave_N.tres`。
 - **血特效着色器**（`blood_hit_effect*.gdshader`）已编译通过但**未接入命中流程**；`retro_palette_filter`、`zombie_hit_flash_2d` 同样未接线。
@@ -359,6 +373,8 @@ D:\mygame\
 - **局内肉鸽词条、三层武器库（科研特制 / BA 道具）、人形敌、追猎者**均未开始。
 - **音频**完全空白（`assets/audio` 未建）。
 - 手感参数（移速 6.0、后坐 12.0 回收、开火 kick 3.0）由 AI 设定，**未经人工试玩校准**——PDF 明确要求手感判断由人完成。
+- **通关结算屏已落地**（`settlement_screen.gd` layer 5 自装，KILLS/TIME/CHAPTERS + R 重开）；hud.gd 的 "DEMO CLEARED   -   R TO RESTART" 契约文案保持。
+- **E2E 全流程探针已落地**（tmp/E2eRunProbe + launcher 防重挂，18/0）：冷启动过场→四章四 BOSS→结算→真实 R 键重开。
 - **章节切换是 `reload_current_scene()` 整场重载**，没有过场动画、没有进度保留（只保留 `chapter_index`），每章从满血开局。
 - **四章审核员全部已交付**（ch01 5/10、ch02 6/10、ch03 4.5/10、ch04 4/10），报告驱动的 P0 已修完；P1/P2 仍有残留（见第 5 节）。审核结论是量化 + 截帧，**未经人类美术复核**。
 - ch02 `white=0.00%` / ch04 `sat=0.508`（落日天空本身高饱和，属设计意图）；四章 `sd` 0.10~0.23，低于「照片级」通常要求的 0.28+。**`sd` 偏低的主因是材质本身动态范围窄**（`CeramicFloor_White` R 通道只有 35/255），不是光照。补 `floor_seams` 铺装缝后 ch01 sd 0.168→0.169、ch02 0.173→0.178、ch03 0.195→0.196，说明结构线对 sd 贡献有限 —— 真正缺的是**材质本身的明暗变化**。
@@ -464,6 +480,13 @@ D:\mygame\
 | `SyntaxWarning: "\m" is an invalid escape sequence` | Python docstring 里写了 `D:\mygame` | docstring 加 `r` 前缀 |
 | `| Select-Object -First 3` 后 Python 退出码 1 | 截断管道导致 Python 收 SIGPIPE | 用 `Select-String` 过滤或全量输出 |
 | `Select-String` 过滤 Godot 的 `print` 输出后一个字都没有 | Godot 的 stdout 与 pwsh 管道交互异常 | `*>&1 | Out-File tmp\x.txt -Encoding utf8` 整份落文件再读 |
+| 冲刺/移动类 CharacterBody 每帧被"撞墙"取消 | 地面行走时 `move_and_slide()` 每帧都有一条朝上的地板接触（StaticBody3D），把 `is StaticBody3D` 当墙判会当帧终止 | 只把 `absf(collision.get_normal().y) < 0.5` 的碰撞当墙（charger 实证：diag t=0.4 cd=5.95） |
+| 子类解析失败、实例退化成裸基类、探针静默挂死 | 子类重复声明了父类已有字段（`_windup_left` 在 zombie.gd 已有） | 特感子类复用父类字段；探针跑前先 `--script xxx.gd --check-only` 语法过一遍 |
+| `--headless --script x.gd --check-only` 报 `Identifier not found: GameManager` | `--script` 模式不加载 Autoload（已知现象，非真错误） | 判定只看 parse error；真验证用 runner tscn |
+| GDScript `Parse Error: ... inferred from a Variant value (Warning treated as error)` | `var x := obj.call(...)` 从 Variant 推断被当错误 | 显式标类型 `var x: Node = obj.call(...)`；探针里别用 `bool(null)`，用 `x == true` |
+| Web 版截图永远是加载进度条 | `--virtual-time-budget` 只快进虚拟时钟，wasm 编译/pck 解压是真时间，截图抢跑 | 用 CDP（tmp/web_cdp_smoke.py）按真实时间等待后 `Page.captureScreenshot` |
+| `--export-release "Web"` 报「目标文件夹不存在」 | 导出不会自建目录 | 先 `mkdir build\web` |
+| 结算屏/过场在真实入口不生效 | `run_started` 在 `change_scene` **之前**发出，监听实例还不存在（冷启动时序坑，过场与结算屏都踩过） | 静态通道（static 监听 + root 直属判据）或在实例 `_ready` 按状态打点，别依赖 run_started |
 
 ## 11. 术语表
 
