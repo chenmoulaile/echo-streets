@@ -75,7 +75,8 @@ func _real_flow() -> void:
 		return
 	_check(get_tree().paused, "B3 播放时树暂停")
 	_check(GameManager.ui_modal, "B4 ui_modal=true")
-	_check(_started == [0], "B5 收到 cutscene_started(0)")
+	# A2 修复后冷启动第一局也播（规格行为），所以是两局各一条 [0, 0]
+	_check(_started == [0, 0], "B5 两局各收到一次 cutscene_started(0)")
 	_shot("b_run2_p1")
 	await _wait(1.2)
 	_shot("b_run2_p1_t1s")
@@ -85,7 +86,7 @@ func _real_flow() -> void:
 	_shot("b_run2_p2")
 	_tap(KEY_ESCAPE)
 	await _wait(0.3)
-	_check(_ended == [[0, true]], "B7 ESC -> cutscene_ended(0, true)")
+	_check(_ended == [[0, true], [0, true]], "B7 两次跳过各收到 cutscene_ended(0, true)")
 	_check(not get_tree().paused, "B8 跳过后树取消暂停")
 	_check(not GameManager.ui_modal, "B9 ui_modal=false")
 	_check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED,

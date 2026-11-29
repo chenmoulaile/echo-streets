@@ -59,6 +59,8 @@ func _run() -> void:
 
 	# —— 波次推进 ——
 	# 注意：分组里同时包含池中休眠实例，必须用 is_active_zombie() 过滤
+	# pacing 后首段是 PREP 整备（不刷怪），先跳过它进入推进段
+	_spawner.call("skip_prep")
 	var phase0: int = _spawner.current_phase()
 	await _wait(4.5)
 	var alive: int = 0

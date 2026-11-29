@@ -14,6 +14,11 @@ func _ready() -> void:
 	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	add_child(main)
 	await get_tree().create_timer(1.0).timeout
+	# pacing 后首段是 PREP 整备（不刷怪），先跳过它才有活跃丧尸
+	var spawner: Node = main.get_node_or_null("WaveSpawner")
+	if spawner != null:
+		spawner.call("skip_prep")
+		await get_tree().create_timer(1.5).timeout
 
 	_cam = main.get_node("Player/CameraRig/Camera3D")
 	_zombie = _pick_zombie()

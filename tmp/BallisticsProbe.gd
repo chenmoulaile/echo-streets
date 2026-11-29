@@ -136,6 +136,10 @@ func _run() -> void:
 	_main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	add_child(_main)
 	await _wait(0.4)
+	# pacing 后首段是 PREP 整备（不刷怪），先跳过它才有可用丧尸
+	var spawner: Node = _main.get_node_or_null("WaveSpawner")
+	if spawner != null:
+		spawner.call("skip_prep")
 	_player = _main.get_node_or_null("Player")
 	if _player == null:
 		_ok("Player 存在", false)

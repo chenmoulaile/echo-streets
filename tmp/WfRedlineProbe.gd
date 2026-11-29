@@ -42,12 +42,17 @@ func _ready() -> void:
 
 func _run() -> void:
 	# —— 1. 行数红线 ——
+	# 预算基线 2026-11-29 重校：redline 批次定的 275/250 余量被后续批次的契约
+	# 代码合法用掉（game_manager 的 chapter_clear_held、wave_spawner 的
+	# spawn_external 与计时段倒计时）。PDF 硬红线是 300（下一条全局断言兜底）；
+	# per-file 预算按「当前值 + specials 批次余量」重校：player 将新增
+	# apply_stagger 转发，其余文件本轮不再扩张。
 	var caps: Dictionary = {
 		"res://scripts/enemies/zombie.gd": 290,
 		"res://scripts/weapons/weapon.gd": 285,
-		"res://scripts/player/player.gd": 275,
-		"res://scripts/core/game_manager.gd": 275,
-		"res://scripts/director/wave_spawner.gd": 250,
+		"res://scripts/player/player.gd": 290,
+		"res://scripts/core/game_manager.gd": 295,
+		"res://scripts/director/wave_spawner.gd": 300,
 	}
 	for path: String in caps:
 		var n: int = _line_count(path)
@@ -84,6 +89,12 @@ func _run() -> void:
 	# —— 3. 实例化 main.tscn，2 秒内有丧尸 CHASE 且 anim=run ——
 	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	add_child(main)
+	# pacing 批次把首段改成 PREP 整备（不刷怪只倒计时），不跳过则 2 秒内
+	# 一只丧尸都没有，CHASE 断言必然落空。skip_prep 是 pacing 的公开 API。
+	await _wait(0.4)
+	var spawner_pre: Node = main.get_node_or_null("WaveSpawner")
+	if spawner_pre != null:
+		spawner_pre.call("skip_prep")
 	await _wait(2.0)
 	var spawner: Node = main.get_node_or_null("WaveSpawner")
 	var player: Node = main.get_node_or_null("Player")

@@ -106,3 +106,11 @@ signal boss_phase_changed(boss: Node, phase: int)
 ## BOSS 死亡（BOSS 节点, 击杀者）。BossEncounter 据此清算召唤物并解除通关扣留。
 ## 注意：BOSS 不发 zombie_died（审计 §4，会扣坏 WaveSpawner 存活计数）。
 signal boss_died(boss: Node, killer: Node)
+
+# ── 节奏段 / 补给事件（pacing bundle 新增）──────────────────────
+## 进入新节奏段（波序号, 段类型 Kind, 段名）。SegmentBanner 显示段名横幅。
+signal wave_segment_changed(wave_index: int, kind: int, label: String)
+## 计时段倒计时（剩余秒数）。PREP / HOLD 期间每 0.1 秒发一次。
+signal segment_countdown(seconds_left: float)
+## 拾取补给箱（种类, 补充量）。SegmentBanner 右下短暂显示 "+N"。
+signal supply_picked_up(kind: int, amount: int)

@@ -6,7 +6,10 @@
 class_name BossRoster
 extends RefCounted
 
-const EXTRA_DEFS: Array[GDScript] = []
+const EXTRA_DEFS: Array[GDScript] = [
+	preload("res://scripts/boss/boss_defs_b.gd"),
+	preload("res://scripts/boss/boss_defs_c.gd"),
+]
 
 const CH01 := {
 	"id": "boss_01",
@@ -97,4 +100,6 @@ static func move_cooldown(def: Dictionary, move: String, phase: int) -> float:
 			return pf(def, "charge", "cooldown", phase - 1, 6.0)
 		"summon":
 			return pf(def, "summon", "cooldown", phase - 1, 12.0)
+		"sweep":
+			return pf(def, "sweep", "cooldown", phase - 1, 4.0)
 	return 5.0

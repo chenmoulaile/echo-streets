@@ -172,10 +172,6 @@ static func _spawns(d: ChapterData) -> void:
 		Vector3(-8.0, 0.0, 14.0), Vector3(8.0, 0.0, 14.0),
 	])
 
-## 五波。终章：同屏上限拉到 30，节奏最紧。
+## 五段式节拍集中在 chapter_beats.gd。
 static func _waves(d: ChapterData) -> void:
-	d.wave(16, 14, 0.96, 0.10, 1.06, 1.10, 3.0, 4.0)
-	d.wave(20, 18, 0.84, 0.22, 1.12, 1.24, 2.5, 4.0)
-	d.wave(26, 22, 0.72, 0.30, 1.18, 1.40, 2.5, 3.5)
-	d.wave(30, 26, 0.62, 0.36, 1.24, 1.54, 2.5, 3.5)
-	d.wave(40, 30, 0.50, 0.44, 1.32, 1.72, 2.0, 0.0)
+	ChapterBeats.apply(d.id, d)

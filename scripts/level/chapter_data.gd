@@ -30,8 +30,11 @@ var lamps: Array = []
 var spawn_points: Array = []
 
 ## 波次参数表。每项是 Dictionary：
-##   {total, max_alive, interval, prepare, rest, special_ratio, speed, health}
+##   {total, max_alive, interval, prepare, rest, special_ratio, speed, health, kind, hold}
 var waves: Array = []
+
+## 弹药补给箱落点（Vector3 数组）。pacing 段用，SupplyLayer 据此生成箱子。
+var supply_points: Array = []
 
 ## 半球环境光（覆盖 LightBaker 默认值，用来区分"冷白大堂"与"暖黄商场"）
 var ambient_sky: Color = Color(0.62, 0.64, 0.68)
@@ -117,14 +120,22 @@ func add_spawns(points: Array) -> ChapterData:
 	return self
 
 ## 追加一波。growth 是相对上一波的线性增幅，读起来比绝对值直观。
+## kind 是五段式段类型短名（prep/advance/horde/squad/hold/breath/climax），
+## hold 是守点段坚持秒数（仅 kind=="hold" 有效）。
 func wave(total: int, max_alive: int, interval: float, special_ratio: float,
 		speed: float = 1.0, health: float = 1.0, prepare: float = 2.5,
-		rest: float = 4.0) -> ChapterData:
+		rest: float = 4.0, kind: String = "advance", hold: float = 0.0) -> ChapterData:
 	waves.append({
 		"total": total, "max_alive": max_alive, "interval": interval,
 		"special_ratio": special_ratio, "speed": speed, "health": health,
-		"prepare": prepare, "rest": rest,
+		"prepare": prepare, "rest": rest, "kind": kind, "hold": hold,
 	})
+	return self
+
+## 追加补给箱落点。
+func add_supply(points: Array) -> ChapterData:
+	for p: Variant in points:
+		supply_points.append(p as Vector3)
 	return self
 
 ## 自检：返回问题清单（空 = 通过）。构建期直接打印，避免章节数据写错到运行时才发现。
@@ -153,6 +164,21 @@ func validate() -> PackedStringArray:
 			errs.append("spawn_points[%d] 距玩家出生点仅 %.1f 米（<6 会被贴脸）" % [i, d])
 	if waves.size() > 12:
 		errs.append("waves 超过 12 波（单章过长，节奏失控）")
+	# kind 必须可解析（空串回退 advance 视为合法）；hold 段须给时长
+	for i: int in waves.size():
+		var w: Dictionary = waves[i]
+		var kn: String = String(w.get("kind", "advance"))
+		if kn != "" and WaveConfig.parse(kn) == WaveConfig.Kind.ADVANCE and kn.to_lower() != "advance":
+			errs.append("waves[%d] 的 kind=\"%s\" 无法解析" % [i, kn])
+	# 补给箱必须站在地面上、距玩家出生点 ≥ 3 米（否则开局白捡 / 悬空）
+	for i: int in supply_points.size():
+		var sp: Vector3 = supply_points[i]
+		if absf(sp.y) > 0.6:
+			errs.append("supply_points[%d] 的 y=%.2f 不在地面" % [i, sp.y])
+		var sd: float = Vector2(sp.x, sp.z).distance_to(
+			Vector2(player_start.x, player_start.z))
+		if sd < 3.0:
+			errs.append("supply_points[%d] 距玩家出生点仅 %.1f 米（<3）" % [i, sd])
 	return errs
 
 ## 章节总击杀数（用于 HUD 进度与难度评估）

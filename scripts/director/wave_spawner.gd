@@ -4,23 +4,15 @@
 ## 依赖信号:
 ##   监听 —— EventBus.zombie_died（统计本波剩余）
 ##   发出 —— EventBus.wave_started / wave_cleared / all_waves_cleared /
-##           zombie_count_changed
+##           zombie_count_changed / wave_segment_changed / segment_countdown
 ## 节点路径假设（场景树结构）:
 ##   WaveSpawner            (Node3D, 本脚本, group "WaveSpawner")
-##   ├── SpawnPoints        (Node3D)
-##   │   ├── Point01        (Marker3D)   ← 每个子节点即一个候选刷怪点
-##   │   ├── Point02        (Marker3D)
-##   │   └── ...
-##   └── Pools              (Node3D)     ← 运行时在此挂载每种敌人的 ObjectPool
-## 与 PDF 的对应:
-##   - "丧尸全部对象池化，目标同屏 60 只稳定 60 帧" → 每种敌人一个 ObjectPool，
-##     预分配 24，上限 64，超出则跳过本次刷怪而不是卡帧扩容。
-##   - "导演系统输出刷怪间隔" → @export spawn_interval 可被 Director 运行时覆盖。
-## 关键修复（相对旧骨架）:
-##   1. 旧代码内部 class WaveConfig 无 class_name → 跨文件 Array[WaveConfig]
-##      类型无法解析。已拆到 scripts/director/wave_config.gd。
-##   2. 旧代码 `get_node(pool_path) if pool_path else null` 对空 NodePath 判断
-##      语义脆弱 → 改为 is_empty() 显式判定 + 运行时自建池。
+##   ├── SpawnPoints        (Node3D)   ← 子节点即候选刷怪点
+##   └── Pools              (Node3D)   ← 运行时挂每种敌人的 ObjectPool
+## 与 PDF 的对应: 丧尸池化（同屏 60 只稳定 60 帧）；导演输出刷怪间隔；
+##   五段式节奏（PREP/HOLD/BREATH/CLIMAX）由 WaveConfig.kind 驱动。
+## 关键修复: WaveConfig 拆到独立文件（内部 class 无 class_name 无法跨文件类型解析）；
+##   池引用用 is_empty() 显式判定；真实波次在 Level._enter_tree 塞进（早于 _ready）。
 class_name WaveSpawner
 extends Node3D
 
@@ -57,6 +49,7 @@ var _queue: Array[PackedScene] = []       ## 本波待刷队列
 var _spawned_total: int = 0               ## 本波已刷出总数
 var _alive: int = 0                       ## 当前存活（含本波与历史残留）
 var _timer: float = 0.0
+var _countdown_tick: float = 0.0     ## 计时段倒计时广播节流（每 0.1 秒一次）
 var _pools: Dictionary = {}               ## PackedScene -> ObjectPool
 var _player: Node3D
 var _rng := RandomNumberGenerator.new()
@@ -77,6 +70,23 @@ func _exit_tree() -> void:
 		EventBus.zombie_died.disconnect(_on_zombie_died)
 
 func _process(delta: float) -> void:
+	# 计时段（PREP 在 REST 阶段 / HOLD 在 SPAWNING·WAITING_CLEAR 阶段）广播倒计时
+	if _wave_index >= 0 and _wave_index < waves.size():
+		var cfg: WaveConfig = waves[_wave_index]
+		if cfg.is_timed():
+			_countdown_tick += delta
+			if _countdown_tick >= 0.1:
+				_countdown_tick = 0.0
+				# PREP 的剩余时间看 REST 计时器，HOLD 看守点剩余
+				var left: float = _timer if cfg.kind == WaveConfig.Kind.PREP else cfg._hold_left
+				EventBus.segment_countdown.emit(maxf(left, 0.0))
+			# 守点倒计时归零：停止刷怪并转入等待清空，场上清空后即可结算
+			if cfg.tick(delta):
+				if _phase == Phase.SPAWNING:
+					_queue.clear()
+					_phase = Phase.WAITING_CLEAR
+				if _phase == Phase.WAITING_CLEAR:
+					_check_cleared()
 	match _phase:
 		Phase.PREPARE, Phase.REST:
 			_timer -= delta
@@ -85,7 +95,7 @@ func _process(delta: float) -> void:
 		Phase.SPAWNING:
 			_tick_spawn(delta)
 		Phase.WAITING_CLEAR:
-			pass  # 由 zombie_died 推进
+			pass  # 由 zombie_died / 守点归零推进
 
 # ── 对外控制 ────────────────────────────────────────────────────
 
@@ -124,6 +134,28 @@ func apply_director_output(interval_multiplier: float, special_ratio_bonus: floa
 	_director_interval = clampf(interval_multiplier, 0.25, 4.0)
 	_director_special = clampf(special_ratio_bonus, -0.5, 0.5)
 
+## 跳过当前 PREP 整备段（玩家按 E 提前开门）。仅当前段为 PREP 时生效。
+func skip_prep() -> void:
+	if _phase != Phase.REST or _wave_index < 0 or _wave_index >= waves.size():
+		return
+	if waves[_wave_index].kind == WaveConfig.Kind.PREP:
+		_timer = 0.0
+
+## 当前存活数（探针用）。
+func debug_alive() -> int:
+	return _alive
+
+## 跳到指定波（0 起）。清队列、回收全部、重置存活与阶段。只给探针用。
+func debug_goto_wave(index: int) -> void:
+	_queue.clear()
+	for pool: ObjectPool in _pools.values():
+		pool.release_all()
+	_alive = 0
+	_wave_index = index - 1
+	_phase = Phase.REST
+	_timer = 0.0
+	EventBus.zombie_count_changed.emit(0)
+
 # ── 波次流程 ────────────────────────────────────────────────────
 
 func _ensure_waves() -> void:
@@ -139,6 +171,14 @@ func _begin_wave() -> void:
 		EventBus.all_waves_cleared.emit()
 		return
 	var cfg: WaveConfig = waves[_wave_index]
+	cfg.begin()
+	_countdown_tick = 0.0
+	EventBus.wave_segment_changed.emit(_wave_index, int(cfg.kind), WaveConfig.label(int(cfg.kind)))
+	# PREP 整备段：不开队列、不刷怪，倒计时结束自动进下一段
+	if cfg.kind == WaveConfig.Kind.PREP:
+		_phase = Phase.REST
+		_timer = maxf(cfg.prepare_time, 0.0)
+		return
 	_build_queue(cfg)
 	_spawned_total = 0
 	_phase = Phase.SPAWNING
@@ -150,6 +190,10 @@ func _build_queue(cfg: WaveConfig) -> void:
 	WaveFallback.build_queue(_queue, cfg, _wave_index, _director_special, _rng)
 
 func _tick_spawn(delta: float) -> void:
+	# 本段不允许刷怪（PREP 误进 / HOLD 归零后）：空转等待
+	if not waves[_wave_index].allows_spawn():
+		_timer = 0.2
+		return
 	if _queue.is_empty():
 		_phase = Phase.WAITING_CLEAR
 		_check_cleared()
@@ -196,8 +240,7 @@ func _apply_difficulty(zombie: Node, cfg: WaveConfig) -> void:
 	SpawnDifficulty.apply(zombie, cfg)
 
 ## 池外刷怪入口（BOSS 召唤物 / 特感呼叫共用，审计 §4 契约，签名不得改）。
-## 与波次刷怪同一池化管线：走 _get_pool().acquire()，落位 pos，cfg 非空时施加难度；
-## 计入 _alive 存活数并广播。池耗尽返回 null。
+## 走 _get_pool().acquire()，落位 pos，cfg 非空时施加难度；计入 _alive 并广播。池耗尽返回 null。
 func spawn_external(scene: PackedScene, pos: Vector3, cfg: WaveConfig = null) -> Node:
 	if scene == null:
 		return null
@@ -224,6 +267,9 @@ func _on_zombie_died(_zombie: Node, _killer: Node) -> void:
 
 func _check_cleared() -> void:
 	if _phase != Phase.WAITING_CLEAR:
+		return
+	# 守点段在坚持时长归零前不算清空（allows_clear false）
+	if not waves[_wave_index].allows_clear():
 		return
 	if _alive > 0 or not _queue.is_empty():
 		return

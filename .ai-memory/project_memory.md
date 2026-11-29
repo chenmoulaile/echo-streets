@@ -350,11 +350,13 @@ D:\mygame\
 ## 9. 已知限制（未实现 / 未验证）
 
 - **拖曳者（zombie_dragger）**仍是旧版 449B 占位图，AI 生图两次因内容审核失败（prompt 含"断腿血淋淋"），未做像素化重制，也未进 `wave_config` 的 `special_scenes`。
-- **自爆者 / 尖啸者 / 冲锋者**只有立绘与速度/血量/伤害差异，**专属技能未实现**（自爆 AoE、尖啸召唤、冲锋突进）。
+- **自爆者 / 尖啸者 / 冲锋者**只有立绘与速度/血量/伤害差异，**专属技能未实现**（自爆 AoE、尖啸召唤、冲锋突进）。批次 D `specials` 待做。
+- **章节 BOSS 已全部落地**（ch01 RIOT ECHO / ch02 BREAKER / ch03 CHOIR / ch04 ECHO PRIME），三阶段 + 机制反转（SEAL / FACE_FLIP / linked_shield / core_swap）+ 血条 + 触发扣留。ch02/ch03 用 boss_01 换色变体（BossRecolor.cs），ch04 用 boss_echo.png2.png。
+- **五段式节奏 + 弹药补给箱已落地**（`chapter_beats.gd` 节拍表 + `ammo_crate.gd`/`supply_layer.gd`），章节数学上可打完。波次由 `ChapterBeats` 驱动，非 `data/wave_N.tres`。
 - **血特效着色器**（`blood_hit_effect*.gdshader`）已编译通过但**未接入命中流程**；`retro_palette_filter`、`zombie_hit_flash_2d` 同样未接线。
 - **子弹/弹壳/血迹全对象池化**只做到丧尸池化，弹道特效走的是即时着色器，未池化。
 - **同屏 60 只压力**只在专家脚本下验证过（avg 4.126ms），当前 30s soak 峰值只到 8 只，未在真实关卡复现 60 只。
-- **局内肉鸽词条、三层武器库（科研特制 / BA 道具）、章节 BOSS、人形敌、追猎者**均未开始。
+- **局内肉鸽词条、三层武器库（科研特制 / BA 道具）、人形敌、追猎者**均未开始。
 - **音频**完全空白（`assets/audio` 未建）。
 - 手感参数（移速 6.0、后坐 12.0 回收、开火 kick 3.0）由 AI 设定，**未经人工试玩校准**——PDF 明确要求手感判断由人完成。
 - **章节切换是 `reload_current_scene()` 整场重载**，没有过场动画、没有进度保留（只保留 `chapter_index`），每章从满血开局。

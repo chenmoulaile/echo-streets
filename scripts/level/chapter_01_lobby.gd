@@ -268,10 +268,6 @@ static func _spawns(d: ChapterData) -> void:
 		Vector3(-4.0, 0.0, 10.0), Vector3(4.0, 0.0, 10.0),
 	])
 
-## 五波，节奏从"稀疏试探"走到"贴脸压迫"。
+## 五段式节拍集中在 chapter_beats.gd（整备/推进/尸潮/喘息/高潮）。
 static func _waves(d: ChapterData) -> void:
-	d.wave(10, 8, 1.10, 0.00, 1.00, 1.00, 3.0, 4.0)
-	d.wave(14, 12, 0.95, 0.12, 1.06, 1.12, 2.5, 4.0)
-	d.wave(18, 16, 0.82, 0.20, 1.12, 1.24, 2.5, 3.5)
-	d.wave(22, 20, 0.70, 0.28, 1.18, 1.36, 2.5, 3.5)
-	d.wave(28, 24, 0.58, 0.36, 1.24, 1.50, 2.0, 0.0)
+	ChapterBeats.apply(d.id, d)

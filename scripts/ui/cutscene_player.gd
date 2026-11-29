@@ -166,7 +166,10 @@ func _finish(skipped: bool) -> void:
 
 func _is_real_scene_entry() -> bool:
 	var level: Node = get_parent()
-	return level != null and level == get_tree().root
+	# 本节点挂在关卡（Main）下，判据是「关卡是 root 的直接子节点」。
+	# 旧写法把「关卡 == root」当判据，永远 false —— 冷启动第一局的过场因此
+	# 永远不播（复核探针诊断行 COLD-START entry=false 实证，WF-20261129 修复）。
+	return level != null and level.get_parent() == get_tree().root
 
 # ── UI 构建 ─────────────────────────────────────────────────────
 

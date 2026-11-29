@@ -26,6 +26,9 @@ const CutscenePlayer := preload("res://scripts/ui/cutscene_player.gd")
 ## 章节 BOSS 触发器与血条（审计 §4：新 UI/导演节点一律自装，不碰 hud.gd）
 const BossEncounter := preload("res://scripts/boss/boss_encounter.gd")
 const BossBar := preload("res://scripts/ui/boss_bar.gd")
+## 节奏段横幅 + 补给层（pacing bundle）。新 UI 一律自装，不碰 hud.gd。
+const SegmentBanner := preload("res://scripts/ui/segment_banner.gd")
+const SupplyLayer := preload("res://scripts/level/supply_layer.gd")
 const ZOMBIE_DIR := "res://scenes/"
 ## 特感权重固定 charger/bomber/screamer，与 data/wave_*.tres 的既有配比一致
 const SPECIAL_WEIGHTS: Array[float] = [0.45, 0.3, 0.25]
@@ -75,6 +78,7 @@ func _ready() -> void:
 	# BOSS 触发器与血条：_load_chapter 之后接线（规格 §5.2），与开场过场共存
 	BossEncounter.ensure(self, _spawner)
 	BossBar.ensure(self)
+	SegmentBanner.ensure(self)
 	# 等一帧：Player/Weapon 的 _ready 与 Autoload 的信号连接全部完成后再启动，
 	# 否则首帧的 weapon_switched / ammo_changed 会打到还没接线的 HUD 上。
 	await get_tree().process_frame
@@ -107,6 +111,8 @@ func _load_chapter(index: int) -> void:
 		_clear_children(_world)
 		ChapterBuilder.build(_data, _world)
 		ChapterBuilder.build_sky(_data, _world)
+		# 补给箱在几何建完后生成（pacing bundle），按 data.supply_points 落位
+		SupplyLayer.build(_data, _world)
 	if _spawner != null:
 		# 必须复用已存在的 SpawnPoints：WaveSpawner 在 _ready 里 @onready 缓存了
 		# _spawn_points_root，整节点换掉会让引用悬空，刷怪点全部退化成环形兜底。
@@ -150,6 +156,8 @@ func _make_waves(data: ChapterData) -> Array[WaveConfig]:
 		cfg.fodder_scene = fodder
 		cfg.special_scenes = specials.duplicate()
 		cfg.special_weights = SPECIAL_WEIGHTS.duplicate()
+		cfg.kind = WaveConfig.parse(String(w.get("kind", "advance")))
+		cfg.hold_time = float(w.get("hold", 0.0))
 		out.append(cfg)
 	return out
 

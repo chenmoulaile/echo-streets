@@ -269,10 +269,6 @@ static func _spawns(d: ChapterData) -> void:
 		Vector3(-6.0, 0.0, 9.0), Vector3(6.0, 0.0, 9.0),
 	])
 
-## 五波。比第一章更密 —— 办公层空间窄，被堵在工位间就是死。
+## 五段式节拍集中在 chapter_beats.gd。
 static func _waves(d: ChapterData) -> void:
-	d.wave(12, 9, 1.05, 0.04, 1.02, 1.05, 3.0, 4.0)
-	d.wave(16, 13, 0.90, 0.16, 1.08, 1.16, 2.5, 4.0)
-	d.wave(20, 17, 0.78, 0.24, 1.14, 1.28, 2.5, 3.5)
-	d.wave(24, 21, 0.66, 0.32, 1.20, 1.42, 2.5, 3.5)
-	d.wave(30, 25, 0.55, 0.40, 1.26, 1.58, 2.0, 0.0)
+	ChapterBeats.apply(d.id, d)

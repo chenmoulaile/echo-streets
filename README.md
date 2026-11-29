@@ -6,12 +6,14 @@
 
 四章 demo 已闭环，可从标题屏进入、逐章推进、通关存档：
 
-| 章节 | 场景 | 尺寸 | 击杀目标 |
+| 章节 | 场景 | 尺寸 | 常规击杀 + BOSS |
 | --- | --- | --- | --- |
-| ch01 | ECHO LOBBY（白石大堂 + 方柱 + 幕墙） | 22 x 46 x 3.6 m | 92 |
-| ch02 | OFFICE FLOOR（木地板 + 工位 + 玻璃会议室） | 24 x 40 x 3.2 m | 102 |
-| ch03 | MALL ATRIUM（冷蓝瓷砖 + 二层环廊 + 橱窗） | 26 x 36 x 5.2 m | 114 |
-| ch04 | ROOFTOP DECK（水泥停机坪 + 落日天空 + 太阳能板） | 30 x 34 x 6 m | 132 |
+| ch01 | ECHO LOBBY（白石大堂 + 方柱 + 幕墙） | 22 x 46 x 3.6 m | 63 + RIOT ECHO |
+| ch02 | OFFICE FLOOR（木地板 + 工位 + 玻璃会议室） | 24 x 40 x 3.2 m | 58 + BREAKER |
+| ch03 | MALL ATRIUM（冷蓝瓷砖 + 二层环廊 + 橱窗） | 26 x 36 x 5.2 m | 76 + CHOIR |
+| ch04 | ROOFTOP DECK（水泥停机坪 + 落日天空 + 太阳能板） | 30 x 34 x 6 m | 84 + ECHO PRIME |
+
+每章五段式节奏：整备（找补给 / 按 `E` 提前开门）→ 推进 → 事件（尸潮 / 特感组合 / 守点）→ 喘息 → 高潮（BOSS）。波次由 `scripts/level/chapter_beats.gd` 的节拍表驱动，`ChapterData.waves` 现建，不使用 `data/wave_N.tres`。
 
 ## 操作
 

@@ -1,7 +1,5 @@
-## BOSS 基类：三阶段状态机 + 伤害结算（装甲/弱点/惩罚窗口）+ 死亡编排。
-## class_name BossBase；挂 scenes/boss.tscn 根（CharacterBody3D）。契约（审计 §4）: 绝不进 GROUP_ZOMBIE（否则被推挤/分离力/探针计数/存活统计误认），
-##   可被击中靠 collision_layer = ZOMBIE 与 Weakspot 入组；死亡不发 zombie_died（扣坏
-##   存活计数），走 boss_died，节点保留 3.0 秒让协程的 await 自然走完；受击霸体。
+## BOSS 基类：三阶段状态机 + 伤害结算 + 死亡编排。class_name BossBase，挂 scenes/boss.tscn 根。
+## 契约（审计 §4）：不进 GROUP_ZOMBIE；靠 collision_layer=ZOMBIE 与 Weakspot 入组被击中；死亡走 boss_died。
 class_name BossBase
 extends CharacterBody3D
 
@@ -19,6 +17,7 @@ var _phase: int = 1
 var _state: State = State.ENTER
 var _health: HealthComponent
 var _sprite: Sprite3D
+var _weakspot: Node3D
 var _mat: ShaderMaterial
 var _sprite_base_y: float = 0.0
 var _player: Node3D
@@ -51,6 +50,7 @@ func _ready() -> void:
 	var weak: Node = get_node_or_null(^"Weakspot")
 	if weak != null and not weak.is_in_group(GameLayers.GROUP_WEAKSPOT):
 		weak.add_to_group(GameLayers.GROUP_WEAKSPOT)
+	_weakspot = weak as Node3D
 	if _health != null:
 		_health.max_health = float(def.get("max_health", 1000.0))
 		_health.reset_health()
@@ -112,6 +112,8 @@ func _tick_brain(delta: float) -> void:
 			BossMoves.charge(self)
 		"summon":
 			BossMoves.summon(self)
+		"sweep":
+			BossMoves.sweep(self)
 
 func _pick_move() -> String:
 	var pool: Array[String] = []
@@ -120,10 +122,12 @@ func _pick_move() -> String:
 			pool.append(m)
 	if BossRoster.charge_enabled(def, _phase) and float(_cooldowns.get("charge", 0.0)) <= 0.0:
 		pool.append("charge")
+	# sweep 仅当 def 配了 sweep 表（ch02 BREAKER）才进池
+	if (def.get("sweep", {}) as Dictionary).size() > 0 and float(_cooldowns.get("sweep", 0.0)) <= 0.0:
+		pool.append("sweep")
 	return "" if pool.is_empty() else pool[randi_range(0, pool.size() - 1)]
 
 # ── 锁定段原语（前摇 / 恢复 / 踉跄共用一套计时）────────────────
-
 func telegraph(t: float) -> void:
 	_begin_lock(State.TELEGRAPH, t)
 
@@ -171,12 +175,16 @@ func abort() -> void:
 func is_aborted() -> bool:
 	return _aborting or _state == State.DEAD
 
-# ── 伤害结算 ────────────────────────────────────────────────────
-
-## 窗口 = TELEGRAPH / RECOVER / STAGGER：弱点 weakspot×punish（22×2×3=132，
-## 验收口径）；P3 SEAL 平时 weakspot×0.15（=6.6）；summon 前摇 ×2.5 优先。
-func damage_mult(is_weakspot: bool) -> float:
+## 窗口=TELEGRAPH/RECOVER/STAGGER：弱点 weakspot×punish（132）；P3 SEAL 平时 ×0.15；
+## summon 前摇 ×2.5 优先。face_rule（FACE/FACE_FLIP）判正背面装甲；linked_shield P3 有召唤物全伤 ×0.1。
+func damage_mult(is_weakspot: bool, source: Node = null) -> float:
 	var sealed: bool = _phase >= 3 and String(def.get("p3_rule", "")) == "SEAL"
+	var mult: float = _raw_mult(is_weakspot, sealed, source)
+	if _phase >= 3 and bool(def.get("linked_shield", false)) and _has_live_minions():
+		mult *= 0.1
+	return mult
+
+func _raw_mult(is_weakspot: bool, sealed: bool, source: Node) -> float:
 	if is_weakspot:
 		if get_meta(&"summon_bonus", false):
 			return BossRoster.weak_mult(def) * BossMoves.SUMMON_BONUS
@@ -185,12 +193,30 @@ func damage_mult(is_weakspot: bool) -> float:
 		if sealed:
 			return BossRoster.weak_mult(def) * 0.15
 		return BossRoster.weak_mult(def)
+	# 躯干：face_rule 正/背面装甲（P3 反转：装甲换到背面）
+	var face := String(def.get("face_rule", "NONE"))
+	if face != "NONE":
+		var front: bool = _hit_from_front(source)
+		var armored: bool = front if _phase < 3 else not front
+		return (1.0 - BossRoster.armor(def)) if armored else 1.0
 	return 0.0 if sealed else 1.0 - BossRoster.armor(def)
+
+## 命中是否来自正面（source 在朝向半球）。空按正面。
+func _hit_from_front(source: Node) -> bool:
+	if source == null or not (source is Node3D):
+		return true
+	return facing_dot((source as Node3D).global_position) > 0.0
+
+func _has_live_minions() -> bool:
+	for m: Node in get_tree().get_nodes_in_group(MINION_GROUP):
+		if is_instance_valid(m) and not m.is_queued_for_deletion():
+			return true
+	return false
 
 func take_damage(amount: float, is_weakspot: bool = false, source: Node = null) -> float:
 	if _state == State.DEAD or _health == null:
 		return 0.0
-	var dealt: float = _health.apply_damage(amount * damage_mult(is_weakspot), source)
+	var dealt: float = _health.apply_damage(amount * damage_mult(is_weakspot, source), source)
 	if dealt > 0.0:
 		EventBus.zombie_hit.emit(self, dealt, is_weakspot)
 		EventBus.boss_health_changed.emit(_health.current_health(), _health.max_health)
@@ -207,10 +233,13 @@ func _update_phase() -> void:
 	EventBus.boss_phase_changed.emit(self, _phase)
 
 func _apply_phase_look() -> void:
-	if _mat == null:
-		return
-	_mat.set_shader_parameter(&"tint_color", TINT_COLOR)
-	_mat.set_shader_parameter(&"tint_amount", 0.35 if _phase == 2 else (0.6 if _phase == 3 else 0.0))
+	if _mat != null:
+		_mat.set_shader_parameter(&"tint_color", TINT_COLOR)
+		_mat.set_shader_parameter(&"tint_amount", 0.35 if _phase == 2 else (0.6 if _phase == 3 else 0.0))
+	# core_swap：P3 把弱点下移到胸口 core_y，原面罩位置按躯干结算
+	if _weakspot != null:
+		var core_y: float = float(def.get("core_y", 2.1))
+		_weakspot.position.y = core_y if (_phase >= 3 and bool(def.get("core_swap", false))) else 2.1
 
 func _on_died(source: Node) -> void:
 	if _dead_emitted:
@@ -223,36 +252,13 @@ func _on_died(source: Node) -> void:
 	EventBus.boss_died.emit(self, source)
 	get_tree().create_timer(DEATH_HOLD).timeout.connect(queue_free)
 
-## 召唤物走 spawn_external（契约签名），入 BossMinion 组供死亡清算
+## 召唤物走 spawn_external（契约），入 BossMinion 组供死亡清算（本体在 boss_moves）
 func spawn_minions(count: int, min_dist: float = 8.0) -> void:
-	if _spawner == null:
-		return
-	var scene: PackedScene = load("res://scenes/zombie_fodder.tscn") as PackedScene
-	if scene == null:
-		return
-	var holder := _spawner.get_node_or_null(^"SpawnPoints") as Node3D
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	for _i: int in count:
-		var pos := SpawnPoints.pick(holder, _player, min_dist, rng, global_position)
-		var minion: Node = _spawner.spawn_external(scene, pos)
-		if minion != null:
-			minion.add_to_group(MINION_GROUP)
+	BossMoves.spawn_minions(self, count, min_dist)
 
-## 震地结算：以 center 为圆心，水平距离 ≤ R 且视线未被 WORLD 挡住才扣血。
+## 震地结算：水平 ≤R 且视线未被 WORLD 挡住才扣血（本体在 boss_moves）
 func shockwave(center: Vector3, radius: float, damage: float) -> void:
-	if _player == null:
-		return
-	var flat: Vector3 = _player.global_position - center
-	flat.y = 0.0
-	if flat.length() > radius:
-		return
-	var from := center + Vector3(0.0, 1.2, 0.0)
-	var to := _player.global_position + Vector3(0.0, 1.2, 0.0)
-	var query := PhysicsRayQueryParameters3D.create(from, to, GameLayers.WORLD)
-	if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
-		return
-	BossMoves.hit_player(self, damage)
+	BossMoves.shockwave(self, center, radius, damage)
 
 ## 水平朝向与指向 point 方向的点积（正面/背面判定与探针用）
 func facing_dot(point: Vector3) -> float:
@@ -271,7 +277,6 @@ func lock_dir() -> Vector3:
 	return d.normalized() if d.length_squared() > 0.0001 else -global_transform.basis.z
 
 # ── 调试接口 ────────────────────────────────────────────────────
-
 func phase() -> int:
 	return _phase
 

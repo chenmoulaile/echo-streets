@@ -12,6 +12,11 @@
 class_name WaveConfig
 extends Resource
 
+## 五段式节奏段类型（PDF 二(一)：整备→推进→事件→喘息→高潮）。
+## PREP 整备不刷怪只倒计时；HOLD 守点归零前不算清空；BREATH 喘息低压力；
+## CLIMAX 高潮段 BOSS 由 BossEncounter 在本段开始时生成。
+enum Kind { PREP, ADVANCE, HORDE, SQUAD, HOLD, BREATH, CLIMAX }
+
 @export_group("波次规模")
 ## 本波丧尸总数
 @export var total_count: int = 12
@@ -40,15 +45,83 @@ extends Resource
 ## 本波丧尸血量乘数
 @export var health_multiplier: float = 1.0
 
+@export_group("节奏段")
+## 本段类型（五段式）。PREP 不刷怪、HOLD 守点计时、BREATH 喘息、CLIMAX 高潮。
+@export var kind: Kind = Kind.ADVANCE
+## 守点段（HOLD）需要坚持的秒数。0 = 非守点段。
+@export var hold_time: float = 0.0
+
+## 运行期守点剩余秒数（begin 时置 hold_time，tick 递减）
+var _hold_left: float = 0.0
+
+## 段开始时调用：HOLD 段重置守点计时。
+func begin() -> void:
+	_hold_left = hold_time
+
+## 推进守点计时。返回 true 表示本帧刚归零（供 WaveSpawner 补一次清空判定）。
+func tick(delta: float) -> bool:
+	if kind != Kind.HOLD or _hold_left <= 0.0:
+		return false
+	_hold_left -= delta
+	if _hold_left <= 0.0:
+		_hold_left = 0.0
+		return true
+	return false
+
+## 本帧是否允许刷怪。PREP 恒 false；HOLD 归零后 false；其余 true。
+func allows_spawn() -> bool:
+	if kind == Kind.PREP:
+		return false
+	if kind == Kind.HOLD and _hold_left <= 0.0:
+		return false
+	return true
+
+## 本段是否允许判定清空。HOLD 归零前 false（守点未结束不算清）。
+func allows_clear() -> bool:
+	if kind == Kind.HOLD and _hold_left > 0.0:
+		return false
+	return true
+
+## 是否计时段（PREP 或 HOLD），WaveSpawner 据此每 0.1 秒广播倒计时。
+func is_timed() -> bool:
+	return kind == Kind.PREP or kind == Kind.HOLD
+
+## 段名（HUD 横幅用）。
+static func label(kind_value: int) -> String:
+	match kind_value:
+		Kind.PREP: return "PREP"
+		Kind.ADVANCE: return "ADVANCE"
+		Kind.HORDE: return "HORDE"
+		Kind.SQUAD: return "SQUAD"
+		Kind.HOLD: return "HOLD"
+		Kind.BREATH: return "BREATHE"
+		Kind.CLIMAX: return "BOSS"
+	return "ADVANCE"
+
+## 字符串 → Kind（章节节拍表用短名）。未知回退 ADVANCE。
+static func parse(name: String) -> Kind:
+	match name.to_lower():
+		"prep": return Kind.PREP
+		"horde": return Kind.HORDE
+		"squad": return Kind.SQUAD
+		"hold": return Kind.HOLD
+		"breath": return Kind.BREATH
+		"climax": return Kind.CLIMAX
+	return Kind.ADVANCE
+
 ## 校验配置，返回问题列表（空 = 合法）
 func validate() -> PackedStringArray:
 	var issues: PackedStringArray = []
 	if fodder_scene == null:
 		issues.append("fodder_scene 未设置")
-	if total_count <= 0:
+	# PREP 整备段不刷怪，允许 total_count == 0 且 max_alive == 0；其余段仍须 > 0
+	if total_count <= 0 and kind != Kind.PREP:
 		issues.append("total_count 必须 > 0")
-	if max_alive <= 0:
+	if max_alive <= 0 and kind != Kind.PREP:
 		issues.append("max_alive 必须 > 0")
+	# HOLD 守点段必须给出坚持时长，否则归零判定永不触发
+	if kind == Kind.HOLD and hold_time <= 0.0:
+		issues.append("HOLD 段 hold_time 必须 > 0")
 	if special_scenes.size() != special_weights.size():
 		issues.append("special_scenes 与 special_weights 长度必须一致")
 	for s: PackedScene in special_scenes:

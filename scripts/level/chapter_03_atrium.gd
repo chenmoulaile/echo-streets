@@ -26,7 +26,7 @@ const MEZZ := 2.8
 
 static func build() -> ChapterData:
 	var d := ChapterData.make("chapter_03", "MALL ATRIUM", "NEO-TOKYO · SKY MALL")
-	d.objective = "CLEAR THE ATRIUM"
+	d.objective = "HOLD THE ATRIUM"
 	d.mesh_step = 1.0
 	# 冷白偏蓝的环境光：瓷砖是蓝白的，环境光带一点蓝才不会互相打架。
 	d.with_ambient(Color(0.46, 0.48, 0.52), Color(0.26, 0.25, 0.24))
@@ -164,10 +164,6 @@ static func _spawns(d: ChapterData) -> void:
 		Vector3(-5.0, 0.0, 10.0), Vector3(5.0, 0.0, 10.0),
 	])
 
-## 五波。中庭开阔，允许同屏更多人 —— 这是本章的"爽点"。
+## 五段式节拍集中在 chapter_beats.gd。
 static func _waves(d: ChapterData) -> void:
-	d.wave(14, 12, 1.00, 0.08, 1.04, 1.08, 3.0, 4.0)
-	d.wave(18, 16, 0.86, 0.20, 1.10, 1.20, 2.5, 4.0)
-	d.wave(22, 20, 0.74, 0.28, 1.16, 1.34, 2.5, 3.5)
-	d.wave(26, 24, 0.64, 0.34, 1.22, 1.48, 2.5, 3.5)
-	d.wave(34, 28, 0.52, 0.42, 1.30, 1.64, 2.0, 0.0)
+	ChapterBeats.apply(d.id, d)

@@ -20,6 +20,10 @@ const SUMMON_WINDUP := 1.2
 const SUMMON_RECOVER := 1.0
 const SUMMON_BONUS := 2.5      ## summon 前摇弱点倍率（规格：×2.5）
 const MIN_PLAYER_DIST := 8.0   ## summon 刷怪点距玩家的最小距离（规格值）
+const SWEEP_WINDUP := 0.7
+const SWEEP_RECOVER := 1.4
+const SWEEP_RANGE := 2.8       ## 扇形半径（规格值）
+const SWEEP_HALF_ANGLE := 70.0 ## 扇形半角（度）
 
 ## 震地：前摇 0.7 秒原地（精灵下沉 2 px）→ 施法点冲击环 → 恢复 1.6 秒。
 static func slam(boss) -> void:
@@ -85,6 +89,87 @@ static func summon(boss) -> void:
 	boss.recover(SUMMON_RECOVER)
 	await wait_locked(boss)
 	boss.move_finished()
+
+## 挥锤：前摇 0.7 秒 → 以自身朝向为中心 ±70°、半径 2.8 米扇形命中 → 恢复 1.4 秒。
+## 表现：TorusMesh 半环在 0.2 秒内扫过扇形。
+static func sweep(boss) -> void:
+	boss.begin_move()
+	boss.telegraph(SWEEP_WINDUP)
+	await wait_locked(boss)
+	if not boss.is_aborted():
+		var phase: int = boss.phase()
+		var dmg: float = BossRoster.pf(boss.def, "sweep", "damage", phase - 1, 34.0)
+		sweep_hit(boss, dmg)
+		sweep_ring(boss)
+	boss.recover(SWEEP_RECOVER)
+	await wait_locked(boss)
+	boss.move_finished()
+
+## 扇形命中判定：水平距 ≤ 半径且与朝向夹角 ≤ 半角。
+static func sweep_hit(boss, damage: float) -> void:
+	if boss._player == null:
+		return
+	var to: Vector3 = boss._player.global_position - boss.global_position
+	to.y = 0.0
+	if to.length() > SWEEP_RANGE:
+		return
+	var fwd: Vector3 = (-boss.global_transform.basis.z).normalized()
+	if fwd.dot(to.normalized()) < cos(deg_to_rad(SWEEP_HALF_ANGLE)):
+		return
+	hit_player(boss, damage)
+
+## 半环表现：无光照 TorusMesh 在 0.2 秒内扫过扇形后销毁。
+static func sweep_ring(boss) -> void:
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.82
+	torus.outer_radius = 1.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.85, 0.55, 0.20, 0.75)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	torus.material = mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = torus
+	var parent: Node = boss.get_parent()
+	if parent == null:
+		parent = boss
+	parent.add_child(mi)
+	mi.global_position = boss.global_position + Vector3(0.0, 0.6, 0.0)
+	mi.scale = Vector3.ONE * SWEEP_RANGE * 0.4
+	var tw: Tween = boss.create_tween()
+	tw.tween_property(mi, "scale", Vector3.ONE * SWEEP_RANGE, 0.2)
+	tw.tween_callback(mi.queue_free)
+
+## 召唤物走 spawn_external（契约），入 BossMinion 组；本体从 boss_base 搬来（行数红线）。
+static func spawn_minions(boss, count: int, min_dist: float = 8.0) -> void:
+	if boss._spawner == null:
+		return
+	var scene: PackedScene = load("res://scenes/zombie_fodder.tscn") as PackedScene
+	if scene == null:
+		return
+	var holder := boss._spawner.get_node_or_null(^"SpawnPoints") as Node3D
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for _i: int in count:
+		var pos: Vector3 = SpawnPoints.pick(holder, boss._player, min_dist, rng, boss.global_position)
+		var minion: Node = boss._spawner.spawn_external(scene, pos)
+		if minion != null:
+			minion.add_to_group(BossBase.MINION_GROUP)
+
+## 震地结算：水平 ≤R 且视线未被 WORLD 挡住才扣血；本体从 boss_base 搬来。
+static func shockwave(boss, center: Vector3, radius: float, damage: float) -> void:
+	if boss._player == null:
+		return
+	var flat: Vector3 = boss._player.global_position - center
+	flat.y = 0.0
+	if flat.length() > radius:
+		return
+	var from: Vector3 = center + Vector3(0.0, 1.2, 0.0)
+	var to: Vector3 = boss._player.global_position + Vector3(0.0, 1.2, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(from, to, GameLayers.WORLD)
+	if not boss.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+		return
+	hit_player(boss, damage)
 
 # ── 协程辅助（读写 boss 的锁定/速度/标记，全部无状态）─────────
 
