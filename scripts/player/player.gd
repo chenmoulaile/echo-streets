@@ -20,7 +20,7 @@
 ##   - "换弹时机是核心博弈点" → 切枪会打断换弹（cancel_reload），玩家需自行权衡。
 ## 职责边界（本文件只做这些，其余全下沉，守 PDF 单文件 ≤ 300 行红线）:
 ##   移动 / 视角 / 血量 / 复活编排。开镜→player_aim.gd，推挤→player_shove.gd，
-##   战斗输入分派→player_combat_input.gd，武器槽→player_arsenal.gd。
+##   战斗输入分派→player_combat_input.gd，武器槽→player_arsenal.gd，失控→player_stagger.gd。
 ## 关键修复（相对旧骨架）:
 ##   旧代码 `velocity.x = move_toward(velocity.x, 0.0, move_speed)` 每帧按固定量减速，
 ##   帧率相关且量纲错误（拿速度当减速度）。现改为 accel/decel 乘 delta 的线性逼近。
@@ -44,6 +44,8 @@ const Shove := preload("res://scripts/player/player_shove.gd")
 ## 战斗输入分派（fire / aim / bash / reload / 切枪）。
 ## 签名只收 Node3D + RefCounted，不收 Player —— 否则与本文件形成 Cyclic reference。
 const CombatInput := preload("res://scripts/player/player_combat_input.gd")
+## 外力失控状态层（冲锋者撞飞 / 拖曳者钩拽共用）。拆分理由同上：行数红线。
+const Stagger := preload("res://scripts/player/player_stagger.gd")
 
 @export_group("移动")
 @export var move_speed: float = 6.0
@@ -97,9 +99,8 @@ var _shove: RefCounted = Shove.new()
 var _vitals: RefCounted = Vitals.new()
 
 ## 外力失控（specials 契约：冲锋者撞飞 / 拖曳者钩拽共用 apply_stagger）。
-var _stagger_left: float = 0.0
-var _stagger_dir: Vector3 = Vector3.ZERO
-var _stagger_speed: float = 0.0
+## 状态与推进结算在 player_stagger.gd，本体只留门面转发与信号发射。
+var _stagger: RefCounted = Stagger.new()
 
 func _ready() -> void:
 	InputSetup.ensure_defaults()
@@ -154,7 +155,7 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 	PlayerMove.apply_gravity(self, gravity_scale, delta)
-	if not _tick_control_stagger(delta):
+	if not _stagger.tick(self, delta):
 		PlayerMove.apply_movement(self, jump_velocity, move_speed * PerkState.move_multiplier(),
 			sprint_multiplier, crouch_multiplier, acceleration, deceleration, air_control, delta)
 	move_and_slide()
@@ -162,21 +163,10 @@ func _physics_process(delta: float) -> void:
 
 # ── 外力失控（specials 契约原语）────────────────────────────────
 
+## 被外力沿 dir 以 speed 强制位移 duration 秒（水平轴）。冲锋者撞飞 / 拖曳者钩拽共用。
 func apply_stagger(dir: Vector3, speed: float, duration: float) -> void:
-	# 被外力沿 dir 以 speed 强制位移 duration 秒（水平轴）。冲锋者撞飞 / 拖曳者钩拽共用。
-	_stagger_dir = dir.normalized()
-	_stagger_speed = maxf(speed, 0.0)
-	_stagger_left = maxf(duration, 0.0)
+	_stagger.apply(dir, speed, duration)
 	EventBus.player_staggered.emit(duration)
-
-## 推进失控位移；返回 true 表示本帧水平速度由失控接管（重力仍生效）。
-func _tick_control_stagger(delta: float) -> bool:
-	if _stagger_left <= 0.0:
-		return false
-	_stagger_left = maxf(_stagger_left - delta, 0.0)
-	velocity.x = _stagger_dir.x * _stagger_speed
-	velocity.z = _stagger_dir.z * _stagger_speed
-	return true
 
 # ── 视角 ────────────────────────────────────────────────────────
 
@@ -285,7 +275,7 @@ func reset_player() -> void:
 	_vitals.reset()
 	_aim.reset()
 	_shove.reset()
-	_stagger_left = 0.0
+	_stagger.reset()
 	_equip(0, true)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

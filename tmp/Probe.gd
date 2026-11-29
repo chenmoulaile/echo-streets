@@ -63,13 +63,23 @@ func _run() -> void:
 	_spawner.call("skip_prep")
 	var phase0: int = _spawner.current_phase()
 	await _wait(4.5)
+	# 样本必须取杂鱼（zombie.gd，场景默认 2.4/100）：build_queue 的 Fisher-Yates
+	# 把特感（screamer 2.9/60 等）随机洗进队列任何位置，组内首只不保证是杂鱼，
+	# 原先取首只活尸会让「基准值等于场景默认」按 RNG 偶发翻红（约 1/14）。
+	# 找不到杂鱼时回退首只活尸——不静默跳过，宁可让断言如实失败。
+	var fodder_script: Script = load("res://scripts/enemies/zombie.gd")
 	var alive: int = 0
 	var z: Node = null
+	var z_fallback: Node = null
 	for n: Node in get_tree().get_nodes_in_group(GameLayers.GROUP_ZOMBIE):
 		if n.is_active_zombie():
 			alive += 1
-			if z == null:
+			if z_fallback == null:
+				z_fallback = n
+			if z == null and n.get_script() == fodder_script:
 				z = n
+	if z == null:
+		z = z_fallback
 	_ok("4.5s 内已进入刷怪/清场阶段",
 		_spawner.current_phase() == 2 or _spawner.current_phase() == 3,
 		"phase %d -> %d" % [phase0, _spawner.current_phase()])
