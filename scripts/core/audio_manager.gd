@@ -33,6 +33,8 @@ const _PATHS := {
 	"reload_end": "res://assets/audio/reload_end.wav",
 	"dry_fire": "res://assets/audio/dry_fire.wav",
 	"zombie_hit": "res://assets/audio/zombie_hit.wav",
+	# 与 zombie_hit 同采样但独立限流桶：特感起手低吼不该被同 60ms 内的命中声吞掉
+	"skill_roar": "res://assets/audio/zombie_hit.wav",
 	"zombie_die": "res://assets/audio/zombie_die.wav",
 	"player_hurt": "res://assets/audio/player_hurt.wav",
 	"explosion": "res://assets/audio/explosion.wav",
@@ -66,7 +68,10 @@ func _ready() -> void:
 		_voices.append(p)
 		_voice_stamp.append(0)
 	_start_music()
-	# 启动即把持久化音量灌到 Master（GameSettings.apply_volume 是唯一实现）
+	# 启动即把持久化音量灌到 Master（GameSettings.apply_volume 是唯一实现）。
+	# 先 ensure_loaded：Autoload 初始化时全仓无人碰过 GameSettings，不加载的话
+	# apply_volume 灌的是静态默认 1.0，标题垫乐会无视存档音量全量播放。
+	GameSettings.ensure_loaded()
 	GameSettings.apply_volume()
 	EventBus.settings_changed.connect(_on_settings_changed)
 	EventBus.player_fired.connect(_on_player_fired)
@@ -190,15 +195,18 @@ func _on_supply_picked_up(_kind: int, _amount: int) -> void:
 func _on_perk_taken(_perk: String) -> void:
 	play("perk_pickup")
 
-## 特感技能起手：没有专用采样，用 zombie_hit 降调当低吼，与命中声错开。
+## 特感技能起手：没有专用采样，用 zombie_hit 降调当低吼（skill_roar 独立限流桶）。
 func _on_special_skill_started(_kind: int, _user: Node) -> void:
-	play("zombie_hit", 0.75)
+	play("skill_roar", 0.75)
 
 func _on_boss_spawned(_boss: Node, _title: String, _max_health: float) -> void:
 	play("boss_roar")
 
-## 状态切换清残留：死亡 / 通关 / 暂停瞬间，枪声与受击声不应跨屏余音。
-func _on_game_state_changed(_new_state: int) -> void:
+## 状态切换清残留：死亡 / 通关 / 暂停瞬间清空；PLAYING（含恢复）不清，
+## 否则将来面板把 ui_select 接到恢复按钮时点击音会被立即掐断。
+func _on_game_state_changed(new_state: int) -> void:
+	if new_state == int(GameManager.GameState.PLAYING):
+		return
 	for p in _voices:
 		p.stop()
 

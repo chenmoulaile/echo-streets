@@ -19,6 +19,7 @@ var _chapters: Array[int] = []
 var _boss_spawns := 0
 var _boss_deaths := 0
 var _advances: Array[int] = []
+var _perk_takes := 0
 
 func _ok(label: String, cond: bool, detail: String = "") -> void:
 	if cond:
@@ -37,6 +38,7 @@ func _ready() -> void:
 	EventBus.chapter_advanced.connect(func(i: int) -> void: _advances.append(i))
 	EventBus.boss_spawned.connect(func(_b: Node, _t: String, _m: float) -> void: _boss_spawns += 1)
 	EventBus.boss_died.connect(func(_b: Node, _k: Node) -> void: _boss_deaths += 1)
+	EventBus.perk_taken.connect(func(_p: String) -> void: _perk_takes += 1)
 	_run.call_deferred()
 
 func _run() -> void:
@@ -114,6 +116,7 @@ func _run() -> void:
 	_ok("E12 场景重建为 Main", cur2 != null and cur2.name == "Main", "")
 	var ss2: Node = cur2.get_node_or_null("SettlementScreen") if cur2 != null else null
 	_ok("E13 新一局结算屏不可见", ss2 != null and not ss2.visible, "")
+	_ok("E14 三次换章各选了一条词条", _perk_takes >= 3, str(_perk_takes))
 	_check_no_lights()
 	print("=== E2E pass=%d fail=%d ===" % [_pass, _fail])
 	get_tree().quit(0 if _fail == 0 else 1)
@@ -134,6 +137,10 @@ func _finish_chapter(index: int) -> void:
 			continue
 		# 过场开着就跳（每章开场都会播，enabled_for_run 已被 run_started 打开）
 		CutscenePlayer.skip_all()
+		# 换章后的三选一词条面板也在暂停等输入：探针共用入口直接选第一条
+		var picker: Node = cur.get_node_or_null("PerkPicker")
+		if picker != null and picker.call("is_active") == true:
+			picker.call("select", 0)
 		if get_tree().paused:
 			continue
 		if GameManager.state() != GameManager.GameState.PLAYING:
