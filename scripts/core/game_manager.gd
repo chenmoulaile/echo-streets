@@ -253,6 +253,8 @@ func advance_chapter() -> void:
 ## 从第一章重新开始整个 demo（通关后或章节选择用）
 func restart_demo() -> void:
 	_chapter_index = 0
+	# restart_demo 是新的一局：局内词条清零（PDF"整章失败才清零"的另一端点）
+	PerkState.clear_all()
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	_is_slowmo_active = false
@@ -281,10 +283,13 @@ func request_chapter_clear() -> void:
 
 # ── 存档（PDF：JSON 序列化到 user://）────
 func save_game() -> bool:
-	return SaveIO.write(SaveIO.build_payload(_chapter_index, Chapters.count(), _level_index, _kill_count, _player))
+	return SaveIO.write(SaveIO.build_payload(_chapter_index, Chapters.count(), _level_index, _kill_count, _player, PerkState.taken_ids()))
 
 func load_game() -> Dictionary:
-	return SaveIO.read()
+	var payload: Dictionary = SaveIO.read()
+	# 词条恢复并重算乘数（乘数在 Player 入树 / 装备路径经 apply_weapon_data 重灌）
+	PerkState.restore_from(payload)
+	return payload
 
 func has_save() -> bool:
 	return SaveIO.exists()

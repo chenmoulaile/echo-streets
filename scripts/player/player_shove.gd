@@ -79,7 +79,7 @@ func perform(player: Node3D) -> int:
 				world, self_rid, eye, zombie.global_position + Vector3(0.0, 1.0, 0.0),
 				zombie, GameLayers.MASK_HITSCAN):
 			continue
-		zombie.apply_shove(origin, SHOVE_SPEED, SHOVE_STAGGER)
+		zombie.apply_shove(origin, SHOVE_SPEED * PerkState.shove_multiplier(), SHOVE_STAGGER)
 		EventBus.zombie_shoved.emit(zombie)
 		hits += 1
 

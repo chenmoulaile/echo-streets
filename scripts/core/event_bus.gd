@@ -120,3 +120,9 @@ signal supply_picked_up(kind: int, amount: int)
 signal special_skill_started(kind: int, user: Node)
 ## 玩家被外力强制位移（持续秒数）。冲锋者撞飞 / 拖曳者钩拽经 Player.apply_stagger 发。
 signal player_staggered(duration: float)
+
+# ── 局内词条事件（perks bundle 新增）──────────────────────────
+## 三选一面板已弹出（候选词条 id 数组，长度 3）。PerkPicker 发。
+signal perk_offered(choices: Array)
+## 词条已选定（词条 id）。PerkState.take 发；Player 据此重灌武器乘数与回复通道。
+signal perk_taken(perk: String)

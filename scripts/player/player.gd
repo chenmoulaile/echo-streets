@@ -119,6 +119,8 @@ func _ready() -> void:
 	EventBus.zombie_died.connect(_on_zombie_died)
 	EventBus.player_fired.connect(_on_weapon_fired)
 	EventBus.input_scheme_changed.connect(_on_scheme_changed)
+	# 词条广播直接连灌装函数（perk_taken 带的 id 参数被丢弃，灌装按层全量重算）
+	EventBus.perk_taken.connect(apply_perks)
 	_equip(0, true)
 
 func _exit_tree() -> void:
@@ -128,6 +130,7 @@ func _exit_tree() -> void:
 		EventBus.player_fired.disconnect(_on_weapon_fired)
 	if EventBus.input_scheme_changed.is_connected(_on_scheme_changed):
 		EventBus.input_scheme_changed.disconnect(_on_scheme_changed)
+	EventBus.perk_taken.disconnect(apply_perks)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _vitals.is_dead:
@@ -143,6 +146,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_kill_heal_budget(delta)
+	PerkState.tick_regen(delta, heal)
 	_aim.tick(delta)
 	_shove.tick(delta)
 	if _vitals.is_dead:
@@ -151,8 +155,8 @@ func _physics_process(delta: float) -> void:
 		return
 	PlayerMove.apply_gravity(self, gravity_scale, delta)
 	if not _tick_control_stagger(delta):
-		PlayerMove.apply_movement(self, jump_velocity, move_speed, sprint_multiplier,
-			crouch_multiplier, acceleration, deceleration, air_control, delta)
+		PlayerMove.apply_movement(self, jump_velocity, move_speed * PerkState.move_multiplier(),
+			sprint_multiplier, crouch_multiplier, acceleration, deceleration, air_control, delta)
 	move_and_slide()
 	_tick_recoil(delta)
 
@@ -196,8 +200,9 @@ func _tick_recoil(delta: float) -> void:
 
 func _on_weapon_fired(_weapon_data: Resource, recoil: float) -> void:
 	# 后坐力只抬镜头，不改变实际射线方向（保证准星诚实）。
-	# 开镜衰减已在 Weapon 侧乘过（_ads_recoil），这里再乘就是平方衰减。
-	_recoil_pitch = Look.add_recoil(_recoil_pitch, recoil)
+	# 开镜衰减已在 Weapon 侧乘过（_ads_recoil），这里再乘就是平方衰减；
+	# 词条"后坐幅度"乘数也只在这里乘一次。
+	_recoil_pitch = Look.add_recoil(_recoil_pitch, recoil * PerkState.recoil_multiplier())
 
 # ── 武器 ────────────────────────────────────────────────────────
 
@@ -230,6 +235,7 @@ func _equip(index: int, force: bool = false) -> void:
 	_arsenal.equip(index, force)
 	# 开镜中切枪：新枪不知道玩家在开镜，散布会突然变大，必须重灌乘数。
 	CombatInput.resync_ads(_arsenal, _aim)
+	apply_perks()  # 装备路径重灌词条乘数（换枪后保持）
 
 func _cycle_weapon(step: int) -> void:
 	_arsenal.cycle(step)
@@ -282,3 +288,12 @@ func reset_player() -> void:
 	_stagger_left = 0.0
 	_equip(0, true)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+# ── 词条灌装（perks bundle）────────────────────────────────────
+## 词条 → 本玩家的生效量：击杀回复灌 _vitals 预算通道，两把枪乘数全量重灌。
+## 直连 perk_taken（信号带的 id 落进可选参，Godot 按参数个数匹配），
+## _equip / reset_player 三条路都走这里，PerkState 按层重算幂等。
+func apply_perks(_perk: String = "") -> void:
+	_vitals.heal_amount = kill_heal_amount + PerkState.kill_heal_per_kill()
+	for w: Weapon in _arsenal.weapons:
+		PerkState.apply_weapon_data(w.data)

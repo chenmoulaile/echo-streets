@@ -31,6 +31,7 @@ const SegmentBanner := preload("res://scripts/ui/segment_banner.gd")
 const SupplyLayer := preload("res://scripts/level/supply_layer.gd")
 ## 通关结算屏（M2）：自装层，DEMO CLEARED 时弹出汇总面板。
 const SettlementScreen := preload("res://scripts/ui/settlement_screen.gd")
+const PerkPicker := preload("res://scripts/ui/perk_picker.gd")  # 三选一词条面板（perks bundle 自装层）
 const ZOMBIE_DIR := "res://scenes/"
 ## 特感加权（specials bundle 起四特感）：charger/bomber/screamer/dragger，
 ## 权重和恒为 1.0（wf_specials 探针断言口径）。
@@ -83,6 +84,7 @@ func _ready() -> void:
 	BossBar.ensure(self)
 	SegmentBanner.ensure(self)
 	SettlementScreen.ensure(self)
+	PerkPicker.ensure(self)
 	# 等一帧：Player/Weapon 的 _ready 与 Autoload 的信号连接全部完成后再启动，
 	# 否则首帧的 weapon_switched / ammo_changed 会打到还没接线的 HUD 上。
 	await get_tree().process_frame

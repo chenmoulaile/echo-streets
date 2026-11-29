@@ -16,13 +16,15 @@ extends RefCounted
 const SAVE_PATH: String = "user://save_echo_streets.json"
 
 ## 组装存档 payload（原 GameManager.save_game 的字段组装段整体迁入）。
-## 字段集合与 version: 2 不得增删改 —— 旧存档靠字段名读，改动即弃档。
+## 既有字段与 version: 2 不得增删改 —— 旧存档靠字段名读，改动即弃档。
+## perks 是 perks bundle 新增的可选字段（旧档无此键，读侧按缺失=无词条处理）。
 static func build_payload(
 		chapter_index: int,
 		chapter_total: int,
 		level_index: int,
 		kill_count: int,
 		player: Node,
+		perks: Array = [],
 	) -> Dictionary:
 	return {
 		"version": 2,
@@ -31,6 +33,7 @@ static func build_payload(
 		"level_index": level_index,
 		"kill_count": kill_count,
 		"player_health": _player_health(player),
+		"perks": perks,
 		"saved_at": Time.get_datetime_string_from_system(),
 	}
 
