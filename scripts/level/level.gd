@@ -29,11 +29,14 @@ const BossBar := preload("res://scripts/ui/boss_bar.gd")
 ## 节奏段横幅 + 补给层（pacing bundle）。新 UI 一律自装，不碰 hud.gd。
 const SegmentBanner := preload("res://scripts/ui/segment_banner.gd")
 const SupplyLayer := preload("res://scripts/level/supply_layer.gd")
+## 通关结算屏（M2）：自装层，DEMO CLEARED 时弹出汇总面板。
+const SettlementScreen := preload("res://scripts/ui/settlement_screen.gd")
 const ZOMBIE_DIR := "res://scenes/"
-## 特感权重固定 charger/bomber/screamer，与 data/wave_*.tres 的既有配比一致
-const SPECIAL_WEIGHTS: Array[float] = [0.45, 0.3, 0.25]
+## 特感加权（specials bundle 起四特感）：charger/bomber/screamer/dragger，
+## 权重和恒为 1.0（wf_specials 探针断言口径）。
+const SPECIAL_WEIGHTS: Array[float] = [0.35, 0.30, 0.20, 0.15]
 const SPECIAL_SCENES: Array[String] = [
-	"zombie_charger", "zombie_bomber", "zombie_screamer",
+	"zombie_charger", "zombie_bomber", "zombie_screamer", "zombie_dragger",
 ]
 
 @export var player_path: NodePath = ^"Player"
@@ -79,6 +82,7 @@ func _ready() -> void:
 	BossEncounter.ensure(self, _spawner)
 	BossBar.ensure(self)
 	SegmentBanner.ensure(self)
+	SettlementScreen.ensure(self)
 	# 等一帧：Player/Weapon 的 _ready 与 Autoload 的信号连接全部完成后再启动，
 	# 否则首帧的 weapon_switched / ammo_changed 会打到还没接线的 HUD 上。
 	await get_tree().process_frame

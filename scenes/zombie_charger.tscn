@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/enemies/zombie.gd" id="1_oi2ws"]
+[ext_resource type="Script" path="res://scripts/enemies/zombie_charger.gd" id="1_oi2ws"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_kcjdi"]
 [ext_resource type="Shader" path="res://shaders/zombie_hit_flash.gdshader" id="3_5khsd"]
 [ext_resource type="Texture2D" path="res://assets/sprites/zombie_frames/zombie_charger_idle_0.png" id="4_vurl7"]

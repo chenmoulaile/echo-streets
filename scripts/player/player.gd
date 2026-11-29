@@ -96,6 +96,11 @@ var _shove: RefCounted = Shove.new()
 ## _is_dead 也随之改为读 _vitals.is_dead。
 var _vitals: RefCounted = Vitals.new()
 
+## 外力失控（specials 契约：冲锋者撞飞 / 拖曳者钩拽共用 apply_stagger）。
+var _stagger_left: float = 0.0
+var _stagger_dir: Vector3 = Vector3.ZERO
+var _stagger_speed: float = 0.0
+
 func _ready() -> void:
 	InputSetup.ensure_defaults()
 	# 持久化的操控方案必须在这里真正绑到 InputMap 上，否则重启后回到默认方案。
@@ -145,19 +150,29 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 	PlayerMove.apply_gravity(self, gravity_scale, delta)
-	PlayerMove.apply_movement(self, jump_velocity, move_speed, sprint_multiplier,
-		crouch_multiplier, acceleration, deceleration, air_control, delta)
+	if not _tick_control_stagger(delta):
+		PlayerMove.apply_movement(self, jump_velocity, move_speed, sprint_multiplier,
+			crouch_multiplier, acceleration, deceleration, air_control, delta)
 	move_and_slide()
 	_tick_recoil(delta)
 
-# ── 移动（本体在 player_move.gd，这里只留转发）─────────────────
+# ── 外力失控（specials 契约原语）────────────────────────────────
 
-func _apply_gravity(delta: float) -> void:
-	PlayerMove.apply_gravity(self, gravity_scale, delta)
+func apply_stagger(dir: Vector3, speed: float, duration: float) -> void:
+	# 被外力沿 dir 以 speed 强制位移 duration 秒（水平轴）。冲锋者撞飞 / 拖曳者钩拽共用。
+	_stagger_dir = dir.normalized()
+	_stagger_speed = maxf(speed, 0.0)
+	_stagger_left = maxf(duration, 0.0)
+	EventBus.player_staggered.emit(duration)
 
-func _apply_movement(delta: float) -> void:
-	PlayerMove.apply_movement(self, jump_velocity, move_speed, sprint_multiplier,
-		crouch_multiplier, acceleration, deceleration, air_control, delta)
+## 推进失控位移；返回 true 表示本帧水平速度由失控接管（重力仍生效）。
+func _tick_control_stagger(delta: float) -> bool:
+	if _stagger_left <= 0.0:
+		return false
+	_stagger_left = maxf(_stagger_left - delta, 0.0)
+	velocity.x = _stagger_dir.x * _stagger_speed
+	velocity.z = _stagger_dir.z * _stagger_speed
+	return true
 
 # ── 视角 ────────────────────────────────────────────────────────
 
@@ -264,5 +279,6 @@ func reset_player() -> void:
 	_vitals.reset()
 	_aim.reset()
 	_shove.reset()
+	_stagger_left = 0.0
 	_equip(0, true)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

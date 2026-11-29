@@ -83,8 +83,8 @@ func _verify_chapter(main: Node, index: int) -> void:
 		if not waves.is_empty():
 			var w0: WaveConfig = waves[0]
 			_check(w0 != null and w0.fodder_scene != null, "ch%d 第 1 波缺 fodder_scene" % (index + 1))
-			_check(w0 != null and w0.special_scenes.size() == 3,
-				"ch%d 第 1 波特感数应为 3" % (index + 1))
+			_check(w0 != null and w0.special_scenes.size() == 4,
+				"ch%d 第 1 波特感数应为 4" % (index + 1))
 
 	var player: Node3D = main.get_node_or_null(^"Player") as Node3D
 	_check(player != null, "ch%d 缺 Player" % (index + 1))

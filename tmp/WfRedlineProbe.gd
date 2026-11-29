@@ -95,19 +95,23 @@ func _run() -> void:
 	var spawner_pre: Node = main.get_node_or_null("WaveSpawner")
 	if spawner_pre != null:
 		spawner_pre.call("skip_prep")
-	await _wait(2.0)
+	# 轮询 4 秒：director 会按压力拉长刷怪间隔（最高 4 倍），固定 2 秒偶发落空
+	var zombie_chase_run := false
+	var poll := 0.0
+	while poll < 4.0 and not zombie_chase_run:
+		await _wait(0.25)
+		poll += 0.25
+		for n: Node in get_tree().get_nodes_in_group(GameLayers.GROUP_ZOMBIE):
+			if not n.is_active_zombie():
+				continue
+			var sprite: Node = n.get("_sprite")
+			var anim: String = str(sprite.call("current_anim")) if sprite != null else ""
+			if int(n.get("_state")) == 1 and anim == "run":  # ZombieBase.State.CHASE == 1
+				zombie_chase_run = true
+				break
 	var spawner: Node = main.get_node_or_null("WaveSpawner")
 	var player: Node = main.get_node_or_null("Player")
-	var zombie_chase_run := false
-	for n: Node in get_tree().get_nodes_in_group(GameLayers.GROUP_ZOMBIE):
-		if not n.is_active_zombie():
-			continue
-		var sprite: Node = n.get("_sprite")
-		var anim: String = str(sprite.call("current_anim")) if sprite != null else ""
-		if int(n.get("_state")) == 1 and anim == "run":  # ZombieBase.State.CHASE == 1
-			zombie_chase_run = true
-			break
-	_ok("2 秒内有丧尸 CHASE 且 anim=run", zombie_chase_run)
+	_ok("4 秒内有丧尸 CHASE 且 anim=run", zombie_chase_run)
 
 	# —— 4. 手枪连喷打空 → 自动换弹，1.6 秒后弹匣回 12 ——
 	var pistol: Node = player.get_node("CameraRig/Camera3D/WeaponMount").get_child(0)

@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/enemies/zombie.gd" id="1_doc5x"]
+[ext_resource type="Script" path="res://scripts/enemies/zombie_bomber.gd" id="1_doc5x"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_byhto"]
 [ext_resource type="Shader" path="res://shaders/zombie_hit_flash.gdshader" id="3_crby2"]
 [ext_resource type="Texture2D" path="res://assets/sprites/zombie_frames/zombie_bomber_idle_0.png" id="4_iwwmq"]

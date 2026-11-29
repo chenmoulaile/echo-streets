@@ -114,3 +114,9 @@ signal wave_segment_changed(wave_index: int, kind: int, label: String)
 signal segment_countdown(seconds_left: float)
 ## 拾取补给箱（种类, 补充量）。SegmentBanner 右下短暂显示 "+N"。
 signal supply_picked_up(kind: int, amount: int)
+
+# ── 特感技能事件（specials bundle 新增）────────────────────────
+## 特感开始释放专属技能（ZombieSkill.Skill 枚举值, 施放者）。探针断言与 HUD 提示用。
+signal special_skill_started(kind: int, user: Node)
+## 玩家被外力强制位移（持续秒数）。冲锋者撞飞 / 拖曳者钩拽经 Player.apply_stagger 发。
+signal player_staggered(duration: float)
