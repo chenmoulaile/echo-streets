@@ -37,12 +37,16 @@ static func build() -> ChapterData:
 	# brightness 1.06 保留：走道烘焙 0.826 代入 (0.826-0.5)*1.22+0.5+0.010 = 0.908，
 	# 再 ×1.06 = 0.963，仍在 1.0 以下，不会被 24 阶量化成纯白条。
 	d.with_post({
-		"brightness": 1.06, "contrast": 1.22, "saturation": 1.10,
-		"lift": 0.031, "vignette_strength": 0.16, "scanline_strength": 0.05,
-		"palette_levels": 12.0, "dither_strength": 0.18,
+		"exposure": 0.86, "brightness": 1.0, "contrast": 1.16, "curve": 0.35,
+		"saturation": 1.08, "lift": 0.0,
+		"vignette_strength": 0.30, "scanline_strength": 0.045,
+		"palette_levels": 28.0, "chroma_levels": 16.0, "dither_strength": 0.30,
 		"curvature": 0.0, "chromatic_aberration": 0.35,
 	})
 	d.with_player(Vector3(0.0, 0.0, 15.0), 0.0)
+	# DMR 拾取点：放在中轴走道上、离出生点 11 米处。走道宽 2.4 米，玩家推进时必然
+	# 经过；放在这里而不是角落，是因为新枪必须被"撞见"，藏在工位后面等于没有。
+	d.add_weapon_pickup(Vector3(0.0, 0.0, 4.0), "dmr")
 
 	_shell(d)
 	_glass_rooms(d)

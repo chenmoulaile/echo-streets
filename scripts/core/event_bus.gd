@@ -35,12 +35,21 @@ signal reload_cancelled
 signal reload_finished
 ## 武器切换（新武器数据资源, 槽位索引）
 signal weapon_switched(weapon_data: Resource, slot_index: int)
+## 在关卡里拾取到新武器（新武器数据资源, 槽位索引）。HUD 据此弹一条"已获得"提示。
+signal weapon_picked_up(weapon_data: Resource, slot_index: int)
 
 # ── 命中 / 击杀事件 ─────────────────────────────────────────────
 ## 子弹命中丧尸（丧尸节点, 实际伤害, 是否弱点）。伤害数字与血雾特效用。
 signal zombie_hit(zombie: Node, damage: float, is_weakspot: bool)
 ## 子弹命中非血肉表面（命中点, 法线, 是否金属）。pixelfx 火花/碎屑用。
 signal bullet_impact(position: Vector3, normal: Vector3, is_metal: bool)
+
+## 命中血肉（丧尸/BOSS）：给 BloodFx 播血雾用。normal 朝向射手一侧，
+## 这样血雾永远出现在玩家看得见的那一面。
+signal flesh_impact(position: Vector3, normal: Vector3, is_weakspot: bool)
+
+## 爆炸发生点与半径：给震屏/音效等表现层用（zombie_bomber 自爆、BOSS 爆炸物）。
+signal explosion_occurred(position: Vector3, radius: float)
 ## 丧尸死亡（丧尸节点, 击杀者节点）
 signal zombie_died(zombie: Node, killer: Node)
 ## 处决慢动作请求（持续秒数）。GameManager 负责改 Engine.time_scale。

@@ -31,10 +31,13 @@ func current() -> Weapon:
 
 ## 切到指定槽位。force=true 时即使下标相同也重发事件
 ## （_ready 里首帧装备必须 force，否则 HUD 收不到初始武器）。
+## 目标槽位未解锁（data.pickup_id 还没拾取）时直接返回 —— 按键与滚轮都不会切过去。
 func equip(slot: int, force: bool = false) -> void:
 	if weapons.is_empty():
 		return
 	var clamped: int = clampi(slot, 0, weapons.size() - 1)
+	if weapons[clamped].locked:
+		return
 	if clamped == index and not force:
 		return
 	var prev: Weapon = current()
@@ -56,11 +59,25 @@ func equip(slot: int, force: bool = false) -> void:
 	# 后完成的那把会覆盖 HUD 显示，导致槽位 0 显示成霰弹枪的 6/24。
 	EventBus.ammo_changed.emit(cur.mag_ammo(), cur.reserve_ammo())
 
-## 循环切换。只有一把枪时不动。
+## 循环切换。只有一把枪时不动；跳过未解锁的槽位（滚轮不会"卡"在锁着的枪上）。
 func cycle(step: int) -> void:
-	if weapons.size() <= 1:
+	var n: int = weapons.size()
+	if n <= 1:
 		return
-	equip(posmod(index + step, weapons.size()))
+	var i: int = index
+	for _k: int in n:
+		i = posmod(i + step, n)
+		if not weapons[i].locked:
+			equip(i)
+			return
+
+## 已解锁的武器数（探针 / 调试用）
+func unlocked_count() -> int:
+	var n: int = 0
+	for w: Weapon in weapons:
+		if not w.locked:
+			n += 1
+	return n
 
 ## 全部武器恢复初始弹药（关卡重置 / 复活）
 func reset_all() -> void:

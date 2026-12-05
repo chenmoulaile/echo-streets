@@ -100,6 +100,32 @@ const SHOTGUN := {
 	"pos": Vector2(130.0, 74.0),
 	"muzzle": Vector2(148.3, 58.0),
 }
+## 精确步枪（DMR）。母图是 MCP 生成的 2752x1536 第一人称图，tmp/VmDmr.py 裁掉左下
+## 袖子后按 0.1643 倍降采样、28 色量化，动作帧靠绕手套质心旋转合成。
+## 落位实测（贴图 300x190、pos.y=80、枪口在贴图内 x=75.2）：
+##   pos.x 200 → 枪口 57.3% 中心区 14.6% 准星框内 0px
+##   pos.x 210 → 枪口 59.4% 中心区  7.2% 准星框内 0px   ← 取这个
+##   pos.x 220 → 枪口 61.5% 中心区  2.6% 准星框内 0px
+## 210 的贴图右缘在 106%（出画），枪身右侧被母图画框切掉的那条边永远在屏幕外；
+## 开镜左移 20px 后右缘仍在 101.9%，同样不露切边。pos.x 180 时准星框内会进 100px，
+## 所以开镜姿态不能比 190 更靠左。
+const DMR := {
+	"idle": ["vm_dmr_idle.png"],
+	"fire": ["vm_dmr_fire1.png", "vm_dmr_fire2.png", "vm_dmr_fire3.png"],
+	"reload": ["vm_dmr_reload1.png", "vm_dmr_reload2.png",
+		"vm_dmr_reload3.png", "vm_dmr_reload4.png"],
+	"draw": ["vm_dmr_draw.png"],
+	"dry": "vm_dmr_dry.png",
+	"size": Vector2(300.0, 190.0),
+	"pos": Vector2(210.0, 80.0),
+	"muzzle": Vector2(75.2, 43.4),
+}
+## 帧组注册表。WeaponData.viewmodel_key() 返回这里的键。
+const CONFIGS := {
+	"pistol": PISTOL,
+	"shotgun": SHOTGUN,
+	"dmr": DMR,
+}
 
 enum State { IDLE, FIRE, RELOAD, DRAW }
 
@@ -210,9 +236,10 @@ func _tick_reload(delta: float) -> void:
 # ── 外部接口（由 HudWidgets 调用）────────────────────────────────
 
 ## 切枪：重新装载贴图与落位，并播一次拔枪动画。
+## key 是 WeaponData.viewmodel_key()（"pistol" / "shotgun" / "dmr"）；未知键退回手枪。
 ## 开镜混合量保持当前值 —— 开镜中切枪，新枪立刻就是开镜姿态，不会先跳回腰射。
-func set_weapon(is_shotgun: bool) -> void:
-	_apply_config(SHOTGUN if is_shotgun else PISTOL)
+func set_weapon(key: String) -> void:
+	_apply_config(CONFIGS.get(key, PISTOL))
 	_state = State.DRAW
 	_draw_left = DRAW_TIME
 	texture = (_textures["draw"] as Array)[0]

@@ -9,8 +9,6 @@ class_name AmmoCrate
 extends Area3D
 
 const BOX_SIZE := Vector3(0.55, 0.32, 0.36)
-const SHOTGUN_RESERVE := 6
-const DEFAULT_RESERVE := 24
 
 func _ready() -> void:
 	add_to_group("AmmoCrate")
@@ -43,14 +41,16 @@ func _on_body_entered(body: Node) -> void:
 	monitoring = false
 	set_deferred("monitoring", false)
 
-## 遍历玩家武器槽，给每把枪补备弹；随后补发一次当前手持武器的弹药信号。
+## 遍历玩家武器槽，给每把**已解锁**的枪补备弹；随后补发一次当前手持武器的弹药信号。
+## 未解锁（还没捡到）的枪不补 —— 否则玩家还没拿到枪就先有了备弹。
 func _grant(player: Node) -> void:
 	var weapons: Array[Weapon] = _collect_weapons(player)
 	var last_gained: int = 0
 	var active: Weapon = _active_weapon(player)
 	for w: Weapon in weapons:
-		var amount: int = SHOTGUN_RESERVE if w.data.shotgun_viewmodel else DEFAULT_RESERVE
-		last_gained += w.add_reserve(amount)
+		if w.locked:
+			continue
+		last_gained += w.add_reserve(w.data.crate_reserve())
 	# add_reserve 只广播非手持武器的弹药会覆盖 HUD，这里补发手持武器的真实数值
 	if active != null:
 		EventBus.ammo_changed.emit(active.mag_ammo(), active.reserve_ammo())

@@ -202,6 +202,32 @@ func _collect_weapons() -> void:
 		return
 	if not _arsenal.collect(_weapon_mount):
 		push_warning("Player: WeaponMount 下没有任何 Weapon 子节点。")
+	_apply_weapon_locks()
+
+## 按 GameManager 的本局解锁表灌锁定状态。带 pickup_id 的武器默认锁着，
+## 拾取后 GameManager 记住，同一局里后续章节不再锁。
+func _apply_weapon_locks() -> void:
+	for w: Weapon in _arsenal.weapons:
+		var pid: String = w.data.pickup_id if w.data != null else ""
+		w.locked = not pid.is_empty() and not GameManager.is_weapon_unlocked(pid)
+
+## 拾取点调用：解锁指定武器并立刻切过去。返回槽位下标（没这把枪返回 -1）。
+func unlock_weapon(pickup_id: String) -> int:
+	if pickup_id.is_empty():
+		return -1
+	GameManager.unlock_weapon(pickup_id)
+	var slot: int = -1
+	for i: int in _arsenal.weapons.size():
+		var w: Weapon = _arsenal.weapons[i]
+		if w.data == null or w.data.pickup_id != pickup_id:
+			continue
+		w.locked = false
+		slot = i
+	if slot >= 0:
+		_equip(slot)
+		if _arsenal.weapons[slot].data != null:
+			EventBus.weapon_picked_up.emit(_arsenal.weapons[slot].data, slot)
+	return slot
 
 func _current_weapon() -> Weapon:
 	return _arsenal.current()

@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/weapons/weapon.gd" id="5_muem4"]
 [ext_resource type="Resource" path="res://data/weapon_pistol.tres" id="6_dp3eg"]
 [ext_resource type="Resource" path="res://data/weapon_shotgun.tres" id="7_0ld40"]
+[ext_resource type="Resource" path="res://data/weapon_dmr.tres" id="7b_dmr"]
 [ext_resource type="PackedScene" path="res://scenes/wave_spawner.tscn" id="8_gqmmt"]
 [ext_resource type="Script" path="res://scripts/director/wave_spawner.gd" id="9_yc10j"]
 [ext_resource type="PackedScene" path="res://scenes/director.tscn" id="10_jscy8"]
@@ -23,18 +24,21 @@ height = 1.8
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_2wyq8"]
 shader = ExtResource("12_y6deb")
 shader_parameter/pixel_size = 1.0
-shader_parameter/palette_levels = null
-shader_parameter/dither_strength = null
+shader_parameter/palette_levels = 28.0
+shader_parameter/chroma_levels = 16.0
+shader_parameter/dither_strength = 0.3
+shader_parameter/exposure = 1.0
 shader_parameter/saturation = 1.0
-shader_parameter/contrast = 1.02
-shader_parameter/brightness = 1.16
-shader_parameter/lift = 0.035
+shader_parameter/contrast = 1.1
+shader_parameter/curve = 0.3
+shader_parameter/brightness = 1.0
+shader_parameter/lift = 0.0
 shader_parameter/enable_crt = null
-shader_parameter/curvature = null
-shader_parameter/chromatic_aberration = null
-shader_parameter/scanline_strength = 0.1
+shader_parameter/curvature = 0.0
+shader_parameter/chromatic_aberration = 0.35
+shader_parameter/scanline_strength = 0.045
 shader_parameter/scanline_height = null
-shader_parameter/vignette_strength = 0.2
+shader_parameter/vignette_strength = 0.26
 
 [node name="Main" type="Node3D" unique_id=1401882422]
 script = ExtResource("1_trceg")
@@ -69,6 +73,11 @@ shooter_path = NodePath("../../../..")
 [node name="Shotgun" type="Node3D" parent="Player/CameraRig/Camera3D/WeaponMount" unique_id=1208641382]
 script = ExtResource("5_muem4")
 data = ExtResource("7_0ld40")
+shooter_path = NodePath("../../../..")
+
+[node name="DMR" type="Node3D" parent="Player/CameraRig/Camera3D/WeaponMount" unique_id=874512369]
+script = ExtResource("5_muem4")
+data = ExtResource("7b_dmr")
 shooter_path = NodePath("../../../..")
 
 [node name="WaveSpawner" type="Node3D" parent="." unique_id=1072822297 instance=ExtResource("8_gqmmt")]

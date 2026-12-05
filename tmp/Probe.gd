@@ -43,11 +43,16 @@ func _run() -> void:
 	var mount := _player.get_node_or_null("CameraRig/Camera3D/WeaponMount")
 	_ok("Player.WeaponMount", mount != null)
 	if mount != null:
-		_ok("Weapon 槽位=2", mount.get_child_count() == 2, str(mount.get_child_count()))
+		# 第三把枪（DMR）已加进 WeaponMount：槽位 0 手枪 / 1 霰弹枪 / 2 DMR（默认锁着）
+		_ok("Weapon 槽位=3", mount.get_child_count() == 3, str(mount.get_child_count()))
 		var pistol: Node = mount.get_child(0)
 		_ok("槽位0 是 Weapon 且 data 非空", pistol.get(&"data") != null,
 			str(pistol.get(&"data").display_name if pistol.get(&"data") != null else "null"))
 		_ok("Pistol.shooter_path 可解析", pistol.get_node_or_null(pistol.get(&"shooter_path")) == _player)
+		var dmr: Node = mount.get_child(2)
+		_ok("槽位2 是 DMR 且默认锁定", dmr.get(&"data") != null
+			and String(dmr.get(&"data").pickup_id) == "dmr" and bool(dmr.get(&"locked")),
+			"locked=%s" % str(dmr.get(&"locked")))
 
 	# —— 游戏状态 ——
 	_ok("GameState=PLAYING", GameManager.state() == GameManager.GameState.PLAYING,

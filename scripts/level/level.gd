@@ -85,6 +85,9 @@ func _ready() -> void:
 	SegmentBanner.ensure(self)
 	SettlementScreen.ensure(self)
 	PerkPicker.ensure(self)
+	# 表现层：血雾/血渍/弹着火花 + 震屏。只听事件，不改玩法数值。
+	BloodFx.ensure(self)
+	CameraShake.ensure(self)
 	# 等一帧：Player/Weapon 的 _ready 与 Autoload 的信号连接全部完成后再启动，
 	# 否则首帧的 weapon_switched / ammo_changed 会打到还没接线的 HUD 上。
 	await get_tree().process_frame
@@ -119,6 +122,8 @@ func _load_chapter(index: int) -> void:
 		ChapterBuilder.build_sky(_data, _world)
 		# 补给箱在几何建完后生成（pacing bundle），按 data.supply_points 落位
 		SupplyLayer.build(_data, _world)
+		# 武器拾取点（DMR 之类需要捡的枪），同一层生成
+		SupplyLayer.build_weapon_pickups(_data, _world)
 	if _spawner != null:
 		# 必须复用已存在的 SpawnPoints：WaveSpawner 在 _ready 里 @onready 缓存了
 		# _spawn_points_root，整节点换掉会让引用悬空，刷怪点全部退化成环形兜底。

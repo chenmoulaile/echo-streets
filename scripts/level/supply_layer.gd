@@ -15,3 +15,16 @@ static func build(data: ChapterData, world: Node3D) -> int:
 		world.add_child(crate)
 		n += 1
 	return n
+
+## 武器拾取点：按 ChapterData.weapon_pickups 生成。返回生成的拾取体数量。
+static func build_weapon_pickups(data: ChapterData, world: Node3D) -> int:
+	if data == null or world == null:
+		return 0
+	var n: int = 0
+	for item: Dictionary in data.weapon_pickups:
+		var pickup: WeaponPickup = WeaponPickup.new()
+		pickup.pickup_id = String(item.get("id", ""))
+		pickup.position = item.get("pos", Vector3.ZERO) as Vector3
+		world.add_child(pickup)
+		n += 1
+	return n

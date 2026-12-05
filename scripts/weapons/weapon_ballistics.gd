@@ -70,6 +70,12 @@ static func resolve_hit(hit: Dictionary, damage: float, weakspot_multiplier: flo
 			dmg *= weakspot_multiplier
 		target.call(&"take_damage", dmg, weakspot, shooter)
 		EventBus.zombie_hit.emit(target, dmg, weakspot)
+		# 血雾朝射手一侧喷（-dir），而不是沿碰撞体法线 ——
+		# 纸片人的碰撞体法线可能是任意朝向，血雾会被自己挡住。
+		var to_shooter: Vector3 = (shooter.global_position - point)
+		to_shooter.y = 0.0
+		EventBus.flesh_impact.emit(point, to_shooter.normalized() if to_shooter.length() > 0.01
+			else Vector3.BACK, weakspot)
 	else:
 		EventBus.bullet_impact.emit(point, normal, is_metal(collider))
 

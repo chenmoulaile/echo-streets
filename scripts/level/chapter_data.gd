@@ -36,6 +36,10 @@ var waves: Array = []
 ## 弹药补给箱落点（Vector3 数组）。pacing 段用，SupplyLayer 据此生成箱子。
 var supply_points: Array = []
 
+## 武器拾取点。每项是 Dictionary：{pos: Vector3, id: String}。
+## id 对应 WeaponData.pickup_id；WeaponPickupLayer 据此生成拾取体。
+var weapon_pickups: Array = []
+
 ## 半球环境光（覆盖 LightBaker 默认值，用来区分"冷白大堂"与"暖黄商场"）
 var ambient_sky: Color = Color(0.62, 0.64, 0.68)
 var ambient_ground: Color = Color(0.34, 0.33, 0.32)
@@ -136,6 +140,11 @@ func wave(total: int, max_alive: int, interval: float, special_ratio: float,
 func add_supply(points: Array) -> ChapterData:
 	for p: Variant in points:
 		supply_points.append(p as Vector3)
+	return self
+
+## 追加一个武器拾取点。pickup_id 必须与某把枪的 WeaponData.pickup_id 一致。
+func add_weapon_pickup(pos: Vector3, pickup_id: String) -> ChapterData:
+	weapon_pickups.append({"pos": pos, "id": pickup_id})
 	return self
 
 ## 自检：返回问题清单（空 = 通过）。构建期直接打印，避免章节数据写错到运行时才发现。

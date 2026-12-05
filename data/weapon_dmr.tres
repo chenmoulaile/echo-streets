@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/weapon_data.gd" id="1_dmr"]
+
+[resource]
+script = ExtResource("1_dmr")
+display_name = "DMR"
+viewmodel_id = "dmr"
+pickup_id = "dmr"
+rounds_per_minute = 120.0
+spread_degrees = 0.35
+damage = 55.0
+weakspot_multiplier = 2.5
+max_range = 120.0
+recoil = 3.2
+magazine_size = 8
+reserve_ammo = 24
+max_reserve_ammo = 40
+reload_time = 2.0
+muzzle_velocity = 800.0
+reserve_per_crate = 8

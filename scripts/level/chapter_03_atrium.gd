@@ -42,9 +42,10 @@ static func build() -> ChapterData:
 	#   所以 contrast 只抬到 1.12，同时 brightness 反向降到 1.04 ——
 	#   拉对比但不抬整体电平，白色留在 250 以下。
 	d.with_post({
-		"brightness": 1.04, "contrast": 1.12, "saturation": 1.18,
-		"lift": 0.063, "vignette_strength": 0.13, "scanline_strength": 0.05,
-		"palette_levels": 12.0, "dither_strength": 0.18,
+		"exposure": 0.84, "brightness": 1.0, "contrast": 1.14, "curve": 0.32,
+		"saturation": 1.14, "lift": 0.0,
+		"vignette_strength": 0.28, "scanline_strength": 0.045,
+		"palette_levels": 28.0, "chroma_levels": 16.0, "dither_strength": 0.30,
 		"curvature": 0.0, "chromatic_aberration": 0.35,
 	})
 	# 出生点必须离最近刷怪点 ≥ 6 米（ChapterData.validate 硬约束）。

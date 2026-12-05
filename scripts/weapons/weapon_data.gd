@@ -32,6 +32,12 @@ enum WeaponClass {
 ## HUD viewmodel 是否用霰弹枪帧组（assets/sprites/viewmodel/vm_shotgun_*）。
 ## 不用 display_name 或贴图名判断：改名就断，这个字段是显式契约。
 @export var shotgun_viewmodel: bool = false
+## viewmodel 帧组的显式键（scripts/ui/viewmodel.gd 的 CONFIGS）。
+## 空 = 按 shotgun_viewmodel 推导（"shotgun" / "pistol"）—— 旧资源不用改。
+@export var viewmodel_id: String = ""
+## 需要在关卡里拾取才解锁（空 = 开局自带）。解锁状态由 GameManager 跨章记住，
+## 存在内存里不落盘：重开 demo 会清零，章节推进不会丢。
+@export var pickup_id: String = ""
 
 @export_group("射击")
 @export var fire_mode: FireMode = FireMode.SEMI_AUTO
@@ -69,6 +75,8 @@ enum WeaponClass {
 @export var reload_time: float = 1.5
 ## 是否逐发装填（霰弹枪/狙击枪：可中途打断，打几发装几发）
 @export var reload_per_shell: bool = false
+## 每个弹药箱补多少备弹。0 = 沿用旧规则（霰弹枪 6，其余 24）。
+@export var reserve_per_crate: int = 0
 
 @export_group("词条乘数")
 ## 射速乘数（1.08 = 扳机调校 +8%）
@@ -92,6 +100,19 @@ func effective_reload_time() -> float:
 ## 实际单发伤害
 func effective_damage() -> float:
 	return damage * damage_multiplier
+
+## viewmodel 帧组键。显式 viewmodel_id 优先；空则按 shotgun_viewmodel 推导，
+## 这样旧资源（只填了 shotgun_viewmodel）不改一行也能继续用。
+func viewmodel_key() -> String:
+	if not viewmodel_id.is_empty():
+		return viewmodel_id
+	return "shotgun" if shotgun_viewmodel else "pistol"
+
+## 每个弹药箱补多少备弹。0 = 沿用旧规则（霰弹枪 6，其余 24）。
+func crate_reserve() -> int:
+	if reserve_per_crate > 0:
+		return reserve_per_crate
+	return 6 if shotgun_viewmodel else 24
 
 ## 校验配置合法性，返回问题列表（空数组 = 合法）。供 @tool 编辑器检查用。
 func validate() -> PackedStringArray:

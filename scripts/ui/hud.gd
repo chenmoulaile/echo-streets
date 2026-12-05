@@ -88,10 +88,12 @@ func _connect_bus() -> void:
 	EventBus.reload_cancelled.connect(_on_reload_ended)
 	EventBus.reload_finished.connect(_on_reload_ended)
 	EventBus.weapon_switched.connect(_on_weapon_switched)
+	EventBus.weapon_picked_up.connect(_on_weapon_picked_up)
 	EventBus.player_fired.connect(_on_player_fired)
 	EventBus.player_dry_fire.connect(_on_player_dry_fire)
 	EventBus.player_hit.connect(_on_player_hit)
 	EventBus.zombie_hit.connect(_on_zombie_hit)
+	EventBus.zombie_died.connect(_on_zombie_died)
 	EventBus.kill_count_changed.connect(_on_kill_count_changed)
 	EventBus.wave_started.connect(_on_wave_started)
 	EventBus.zombie_count_changed.connect(_on_zombie_count_changed)
@@ -109,10 +111,12 @@ func _disconnect_bus() -> void:
 		[EventBus.reload_cancelled, _on_reload_ended],
 		[EventBus.reload_finished, _on_reload_ended],
 		[EventBus.weapon_switched, _on_weapon_switched],
+		[EventBus.weapon_picked_up, _on_weapon_picked_up],
 		[EventBus.player_fired, _on_player_fired],
 		[EventBus.player_dry_fire, _on_player_dry_fire],
 		[EventBus.player_hit, _on_player_hit],
 		[EventBus.zombie_hit, _on_zombie_hit],
+		[EventBus.zombie_died, _on_zombie_died],
 		[EventBus.kill_count_changed, _on_kill_count_changed],
 		[EventBus.wave_started, _on_wave_started],
 		[EventBus.zombie_count_changed, _on_zombie_count_changed],
@@ -145,6 +149,14 @@ func _on_reload_ended() -> void:
 func _on_weapon_switched(weapon_data: Resource, _slot_index: int) -> void:
 	_apply_weapon(weapon_data)
 
+## 拾取到新武器：复用教程提示位（一次性、几秒后淡出），不新增常驻 UI。
+## 提示里带键位数字 —— 玩家刚捡到枪最想知道的正是"怎么切到它"。
+func _on_weapon_picked_up(weapon_data: Resource, slot_index: int) -> void:
+	var wd: WeaponData = weapon_data as WeaponData
+	if wd == null:
+		return
+	_status.show_tutorial("ACQUIRED  %s  -  PRESS %d" % [wd.display_name, slot_index + 1])
+
 func _on_player_fired(_weapon_data: Resource, _recoil: float) -> void:
 	_widgets.play_fire()
 
@@ -156,6 +168,12 @@ func _on_player_hit(_damage: float, _source: Node) -> void:
 
 func _on_zombie_hit(_zombie: Node, _damage: float, is_weakspot: bool) -> void:
 	_widgets.play_hit_marker(is_weakspot)
+
+## 击杀刻线只在玩家亲手打死时出：BOSS 召唤物自爆、陷阱等非玩家击杀不该给反馈。
+func _on_zombie_died(_zombie: Node, killer: Node) -> void:
+	var player: Node = get_tree().get_first_node_in_group(GameLayers.GROUP_PLAYER)
+	if player != null and killer == player:
+		_widgets.play_kill_marker()
 
 func _on_ads_changed(aiming: bool) -> void:
 	_widgets.set_aiming(aiming)

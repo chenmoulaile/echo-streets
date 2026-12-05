@@ -49,9 +49,10 @@ static func build() -> ChapterData:
 	#   不会再出现早期 tint 1.30 叠加造成的 white=15.92%），
 	#   饱和度提到 1.20 让石材的冷灰偏蓝能被读出来（纯中性白在像素量化下就是灰）。
 	d.with_post({
-		"brightness": 1.10, "contrast": 1.06, "saturation": 1.20,
-		"lift": 0.051, "vignette_strength": 0.14, "scanline_strength": 0.06,
-		"palette_levels": 12.0, "dither_strength": 0.18,
+		"exposure": 0.80, "brightness": 1.0, "contrast": 1.14, "curve": 0.35,
+		"saturation": 1.12, "lift": 0.0,
+		"vignette_strength": 0.30, "scanline_strength": 0.045,
+		"palette_levels": 28.0, "chroma_levels": 16.0, "dither_strength": 0.30,
 		"curvature": 0.0, "chromatic_aberration": 0.35,
 	})
 	d.with_player(Vector3(0.0, 0.0, 18.0), 0.0)

@@ -52,6 +52,10 @@ uniform bool darken_only = false;
 uniform float glow : hint_range(0.0, 1.0) = 0.0;
 uniform float dissolve_power : hint_range(0.5, 4.0) = 1.0;
 uniform float alpha_cutoff : hint_range(0.0, 1.0) = 0.5;
+// billboard=true 时在 vertex() 里自己做朝向相机的旋转。
+// 为什么不能用 Sprite3D.billboard 属性：本着色器是 material_override，
+// Sprite3D 的 billboard 靠它自己生成的 StandardMaterial3D 生效，被 override 顶掉。
+uniform bool billboard = false;
 
 vec2 sample_uv(vec2 local) {
 	vec2 l = clamp(local, vec2(0.0), vec2(1.0));
@@ -59,6 +63,22 @@ vec2 sample_uv(vec2 local) {
 		l.x = 1.0 - l.x;
 	}
 	return l;
+}
+
+void vertex() {
+	if (billboard) {
+		// 只借相机的三个轴，保留本节点自己的缩放与位置（缩放必须显式乘回去）
+		vec3 sc = vec3(
+			length(MODEL_MATRIX[0].xyz),
+			length(MODEL_MATRIX[1].xyz),
+			length(MODEL_MATRIX[2].xyz));
+		MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+			INV_VIEW_MATRIX[0] * sc.x,
+			INV_VIEW_MATRIX[1] * sc.y,
+			INV_VIEW_MATRIX[2] * sc.z,
+			MODEL_MATRIX[3]);
+		MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+	}
 }
 
 void fragment() {

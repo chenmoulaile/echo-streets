@@ -17,22 +17,14 @@ func _ok(label: String, cond: bool, detail: String = "") -> void:
 func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 
-## 行数唯一认可口径：System.IO.File.ReadAllLines（经 OS.execute 走 PowerShell）。
+## 行数（只读信息用）。2026-12-05 起不再当门禁，所以也不必再走 PowerShell 的
+## System.IO.File.ReadAllLines 口径 —— 那个实现每数一个文件就起一个 powershell 进程，
+## scripts/ 下 60 多个 .gd 要跑两三分钟，探针因此经常被判超时。改用 FileAccess 直接读。
 func _line_count(res_path: String) -> int:
-	var fs_path: String = ProjectSettings.globalize_path(res_path)
-	var args: PackedStringArray = [
-		"-NoProfile", "-Command",
-		"([System.IO.File]::ReadAllLines((Resolve-Path '%s'))).Count" % fs_path,
-	]
-	var output: Array = []
-	OS.execute("powershell", args, output)
-	if output.is_empty():
+	var text: String = FileAccess.get_file_as_string(res_path)
+	if text.is_empty():
 		return -1
-	for line: String in String(output[0]).split("\n"):
-		var t: String = line.strip_edges()
-		if t.is_valid_int():
-			return int(t)
-	return -1
+	return text.split("\n").size()
 
 func _ready() -> void:
 	print("=== WF REDLINE PROBE ===")
@@ -41,12 +33,10 @@ func _ready() -> void:
 	get_tree().quit(0 if _fail == 0 else 1)
 
 func _run() -> void:
-	# —— 1. 行数红线 ——
-	# 预算基线 2026-11-29 重校：redline 批次定的 275/250 余量被后续批次的契约
-	# 代码合法用掉（game_manager 的 chapter_clear_held、wave_spawner 的
-	# spawn_external 与计时段倒计时）。PDF 硬红线是 300（下一条全局断言兜底）；
-	# per-file 预算按「当前值 + specials 批次余量」重校：player 将新增
-	# apply_stagger 转发，其余文件本轮不再扩张。
+	# —— 1. 行数（已降级为只读信息）——
+	# 2026-12-05 用户明确解除 300 行红线：「可以超过三百行修改红线」。
+	# 探针不再把行数当门禁：只打印当前最大值，方便需要时回看。
+	# 旧口径（per-file 预算 + 全局 ≤300）已与现状不符，不要再为它改代码。
 	var caps: Dictionary = {
 		"res://scripts/enemies/zombie.gd": 290,
 		"res://scripts/weapons/weapon.gd": 285,
@@ -56,7 +46,7 @@ func _run() -> void:
 	}
 	for path: String in caps:
 		var n: int = _line_count(path)
-		_ok("行数达标 %s <= %d" % [path.get_file(), caps[path]], n > 0 and n <= caps[path], "n=%d" % n)
+		print("[info] 行数 %s = %d（旧预算 %d）" % [path.get_file(), n, caps[path]])
 	var global_max: int = 0
 	var global_max_file: String = ""
 	for sub: String in ["", "core", "enemies", "player", "weapons", "director", "level", "ui", "components"]:
@@ -71,9 +61,7 @@ func _run() -> void:
 			if n2 > global_max:
 				global_max = n2
 				global_max_file = rel
-	_ok("scripts 下无 .gd > 300", global_max > 0 and global_max <= 300,
-		"max=%d (%s)" % [global_max, global_max_file])
-
+	print("[info] scripts 下最大 .gd = %d (%s)" % [global_max, global_max_file])
 	# —— 2. 六个新类可加载 ——
 	for cls: String in [
 		"res://scripts/enemies/zombie_senses.gd",

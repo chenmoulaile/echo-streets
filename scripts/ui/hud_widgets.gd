@@ -19,8 +19,8 @@ const MUZZLE_FLASH_TIME := 0.10
 const HEALTH_BAR_W := 132.0
 const HEALTH_BAR_H := 5.0
 
-const COL_TEXT := Color(0.90, 0.91, 0.87, 1.0)
-const COL_TEXT_DIM := Color(0.58, 0.60, 0.56, 1.0)
+const COL_TEXT := Color(0.95, 0.96, 0.92, 1.0)
+const COL_TEXT_DIM := Color(0.76, 0.78, 0.74, 1.0)
 const COL_ACCENT := Color(0.93, 0.72, 0.30, 1.0)
 const COL_DANGER := Color(0.91, 0.30, 0.22, 1.0)
 
@@ -63,8 +63,7 @@ var _viewmodel: Viewmodel
 var _muzzle_flash: ColorRect
 var _muzzle_mat: ShaderMaterial
 var _muzzle_left: float = 0.0
-var _damage_flash: ColorRect
-var _damage_alpha: float = 0.0
+var _vignette: DamageVignette
 var _health_pulse: float = 0.0
 var _reloading: bool = false
 var _reload_total: float = 1.0
@@ -74,9 +73,9 @@ func _ready() -> void:
 	name = "HudWidgets"
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# 受击红闪最先加入 → 位于最底层
-	_damage_flash = _full_rect_rect(Color(0.55, 0.04, 0.03, 0.0))
-	add_child(_damage_flash)
+	# 受击暗角最先加入 → 位于最底层
+	_vignette = DamageVignette.new()
+	add_child(_vignette)
 	_build_health()
 	_build_ammo()
 	_build_weapon_icon()
@@ -155,13 +154,6 @@ func _build_hit_marker() -> void:
 
 # ── 控件工厂 ────────────────────────────────────────────────────
 
-func _full_rect_rect(color: Color) -> ColorRect:
-	var r := ColorRect.new()
-	r.set_anchors_preset(Control.PRESET_FULL_RECT)
-	r.color = color
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return r
-
 func _label(pos: Vector2, text: String, font_size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.position = pos
@@ -171,8 +163,9 @@ func _label(pos: Vector2, text: String, font_size: int, color: Color) -> Label:
 	l.add_theme_color_override("font_color", color)
 	# 用 1px 描边而不是偏移投影：偏移投影会让每个字向右下长出一块黑边，
 	# 在 480x270 上读起来是"脏"。描边只保可读性，不改字形轮廓。
-	l.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.62))
-	l.add_theme_constant_override("outline_size", 2)
+	# 描边必须 1px 且接近不透明：2px + 半透明会吃掉小字笔画，白字读成灰糊。
+	l.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.88))
+	l.add_theme_constant_override("outline_size", 1)
 	return l
 
 # ── 逐帧动画 ────────────────────────────────────────────────────
@@ -181,10 +174,6 @@ func _process(delta: float) -> void:
 	# 火光跟着枪口走（viewmodel 内部把后坐位移与开镜位移都算进 muzzle_position）
 	if _muzzle_flash != null:
 		_muzzle_flash.position = _viewmodel.muzzle_position() - _muzzle_flash.size * 0.5
-
-	if _damage_alpha > 0.0:
-		_damage_alpha = maxf(_damage_alpha - delta * 1.8, 0.0)
-		_damage_flash.color.a = _damage_alpha * 0.38
 
 	if _health_bar != null and _health_bar.ratio < 0.35:
 		_health_pulse = fmod(_health_pulse + delta * 1.6, 1.0)
@@ -213,6 +202,7 @@ func set_health(current: float, max_value: float) -> void:
 	var ratio: float = 0.0
 	if max_value > 0.0:
 		ratio = clampf(current / max_value, 0.0, 1.0)
+	_vignette.set_health_ratio(ratio)
 	if _health_bar != null:
 		_health_bar.ratio = ratio
 		_health_bar.queue_redraw()
@@ -230,12 +220,12 @@ func set_ammo(mag_ammo: int, reserve_ammo: int) -> void:
 	if _reserve_text != null:
 		_reserve_text.text = "/ %d" % reserve_ammo
 
-## 切枪：viewmodel 换成对应武器的帧组（手枪 229x188 / 霰弹枪 316x196，落位不同），
-## 并刷新武器名标签
+## 切枪：viewmodel 换成对应武器的帧组（手枪 229x188 / 霰弹枪 316x196 / DMR 300x190，
+## 落位各不相同），并刷新武器名标签
 func set_weapon(data: WeaponData) -> void:
 	if _viewmodel == null or data == null:
 		return
-	_viewmodel.set_weapon(data.shotgun_viewmodel)
+	_viewmodel.set_weapon(data.viewmodel_key())
 	# BA 武器（WeaponClass.BA_ITEM）名字前加「BA」并点亮琥珀色，一眼认出特殊武器
 	var is_ba: bool = data.weapon_class == WeaponData.WeaponClass.BA_ITEM
 	if _weapon_text != null:
@@ -284,8 +274,14 @@ func play_dry() -> void:
 		_viewmodel.play_dry()
 
 func play_player_hit() -> void:
-	_damage_alpha = 1.0
+	_vignette.flash()
 
 func play_hit_marker(is_weakspot: bool) -> void:
 	if _hit_marker != null:
 		_hit_marker.fire(is_weakspot)
+
+## 击杀反馈：准星外圈红色刻线，比命中更远、更长。
+## 与命中刻线共用同一个控件（同一时间只显示一种），避免两套线叠成一坨。
+func play_kill_marker() -> void:
+	if _hit_marker != null:
+		_hit_marker.fire_kill()

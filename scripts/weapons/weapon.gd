@@ -37,6 +37,10 @@ enum ReloadCancelReason { SWITCH, DEATH, MANUAL }
 ## 备用弹药拾取上限是否受 max_reserve_ammo 限制
 @export var clamp_reserve: bool = true
 
+## 未解锁（需要在关卡里拾取）。锁定时：不能装备、弹药箱不给它补弹。
+## 由 Player 在 _ready 里按 GameManager 的本局解锁表灌入（见 data.pickup_id）。
+var locked: bool = false
+
 var _shooter: Node3D
 var _mag_ammo: int = 0
 var _reserve_ammo: int = 0

@@ -19,6 +19,7 @@ config/features=PackedStringArray("4.7")
 EventBus="*res://scripts/core/event_bus.gd"
 GameManager="*res://scripts/core/game_manager.gd"
 AudioManager="*res://scripts/core/audio_manager.gd"
+DevBridge="*res://scripts/core/dev_bridge.gd"
 
 [display]
 

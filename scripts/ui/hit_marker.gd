@@ -28,6 +28,11 @@ const RADIUS_END := 14.0
 ## 刻线长度（px）。普通命中 4，弱点 5.5 —— 只靠颜色区分在快速移动中看不清。
 const LEN_BODY := 4.0
 const LEN_WEAK := 5.5
+## 击杀刻线：更长、更远、更红、活得更久。命中与击杀共用同一控件，
+## 同一时刻只画一种 —— 两套线同时出现会在准星外叠成一坨。
+const LEN_KILL := 7.0
+const LIFE_KILL := 0.34
+const RADIUS_KILL_END := 18.0
 const THICK := 1.0
 ## 控件边长。调用方必须在 add_child 之前用它设 size —— _ready() 里设太晚，
 ## 调用方算居中位置时读到的还是 (0,0)。
@@ -37,11 +42,13 @@ const BOX := Vector2(46.0, 46.0)
 
 const COL_BODY := Color(0.97, 0.98, 0.95, 1.0)
 const COL_WEAK := Color(1.0, 0.84, 0.34, 1.0)
+const COL_KILL := Color(0.96, 0.28, 0.20, 1.0)
 ## 1px 下沉暗边。亮背景（ch01 白石大堂）上纯白刻线会消失，没有暗边就看不见。
 const COL_EDGE := Color(0.0, 0.0, 0.0, 0.45)
 
 var _t: float = 1.0
 var _weak: bool = false
+var _kill: bool = false
 
 func _ready() -> void:
 	name = "HitMarker"
@@ -54,11 +61,21 @@ func _ready() -> void:
 func fire(is_weakspot: bool) -> void:
 	_t = 0.0
 	_weak = is_weakspot
+	_kill = false
+	set_process(true)
+	queue_redraw()
+
+## 由 HudWidgets.play_kill_marker 调用。击杀必须覆盖正在播的命中刻线：
+## 击杀是更强的信号，被上一发的白线盖住就读不出来了。
+func fire_kill() -> void:
+	_t = 0.0
+	_weak = false
+	_kill = true
 	set_process(true)
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	_t = minf(_t + delta / LIFE, 1.0)
+	_t = minf(_t + delta / (LIFE_KILL if _kill else LIFE), 1.0)
 	queue_redraw()
 	if _t >= 1.0:
 		set_process(false)
@@ -69,10 +86,17 @@ func _draw() -> void:
 	# 弹开用 ease-out（前快后慢），淡出用偏快的幂次 —— 两者反向，视觉上
 	# 刻线在"冲出去"的同时变淡，而不是整体像一块图在缩小。
 	var ease_out: float = 1.0 - pow(1.0 - _t, 2.2)
-	var radius: float = lerpf(RADIUS_START, RADIUS_END, ease_out)
+	var radius_end: float = RADIUS_KILL_END if _kill else RADIUS_END
+	var radius: float = lerpf(RADIUS_START, radius_end, ease_out)
 	var alpha: float = 1.0 - pow(_t, 1.4)
-	var tick_len: float = LEN_WEAK if _weak else LEN_BODY
-	var col: Color = COL_WEAK if _weak else COL_BODY
+	var tick_len: float = LEN_BODY
+	var col: Color = COL_BODY
+	if _kill:
+		tick_len = LEN_KILL
+		col = COL_KILL
+	elif _weak:
+		tick_len = LEN_WEAK
+		col = COL_WEAK
 	col.a = alpha
 	var edge: Color = COL_EDGE
 	edge.a = COL_EDGE.a * alpha

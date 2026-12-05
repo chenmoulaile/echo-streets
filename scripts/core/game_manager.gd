@@ -57,6 +57,11 @@ var _player: Node
 var _wave_spawner: WaveSpawner
 var _director: Director
 
+## 本局已解锁的拾取武器（WeaponData.pickup_id 集合）。
+## 只存在内存里，不落盘：restart_demo 清零；换章（场景重建）不清零 ——
+## 第 2 章捡到的枪到第 3、4 章还在手上，重开本章则要重新捡。
+var _unlocked_weapons: Dictionary = {}
+
 func _ready() -> void:
 	# Autoload 必须在暂停时继续跑（PAUSED 状态要能接收输入）
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -211,6 +216,9 @@ func _on_all_waves_cleared() -> void:
 		return
 	if _state != GameState.PLAYING:
 		return
+	# 转场进行中（黑场/标题卡）不再受理第二次推进，否则会连跳两章。
+	if ChapterTransition.is_running():
+		return
 	# 本章所有波次打完：有下一章就换章，没有才判定 demo 通关。
 	if has_next_chapter():
 		advance_chapter()
@@ -240,7 +248,55 @@ func advance_chapter() -> void:
 	if not has_next_chapter():
 		complete_level()
 		return
-	_chapter_index += 1
+	_enter_chapter(_chapter_index + 1)
+
+## 从第一章重新开始整个 demo（通关后或章节选择用）
+func restart_demo() -> void:
+	# restart_demo 是新的一局：局内词条清零（PDF"整章失败才清零"的另一端点），
+	# 拾取解锁也一起清零 —— 新的一局必须重新去第 2 章捡枪。
+	PerkState.clear_all()
+	_unlocked_weapons.clear()
+	_enter_chapter(0)
+
+# ── 拾取武器解锁（本局内存态）──────────────────────────────────
+
+## 标记某个 pickup_id 已解锁。空 id 直接忽略（开局自带的枪没有 pickup_id）。
+func unlock_weapon(pickup_id: String) -> void:
+	if pickup_id.is_empty():
+		return
+	_unlocked_weapons[pickup_id] = true
+
+## 该 pickup_id 是否已解锁。空 id（开局自带的枪）恒为 true。
+func is_weapon_unlocked(pickup_id: String) -> bool:
+	return pickup_id.is_empty() or _unlocked_weapons.has(pickup_id)
+
+## 换章统一入口。能出画面时走 ChapterTransition（淡出 → 黑场标题卡 → 重建 →
+## 过场 → 淡入）；headless 探针下 begin() 返回 false，退回原来的同步重建，
+## 探针里"调完 advance_chapter 立刻断言新章节"的时序不受影响。
+func _enter_chapter(next_index: int) -> void:
+	if ChapterTransition.is_running():
+		return
+	Engine.time_scale = 1.0
+	_is_slowmo_active = false
+	_slowmo_token += 1
+	var data: ChapterData = Chapters.load_chapter(next_index)
+	var started: bool = ChapterTransition.begin(get_tree(), next_index, Chapters.count(),
+		data.title if data != null else "",
+		data.subtitle if data != null else "",
+		data.objective if data != null else "",
+		_rebuild_chapter.bind(next_index))
+	if not started:
+		_rebuild_chapter(next_index)
+		return
+	# 转场期间：冻结世界（丧尸不再动、玩家不会死）、让出鼠标、屏蔽 ESC 暂停菜单。
+	# 慢动作也要收掉，否则 0.25 倍速会把 0.5 秒的淡出拖成 2 秒。
+	get_tree().paused = true
+	ui_modal = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+## 真正的重建。转场层在标题卡结束时回调；headless 下由 _enter_chapter 直接调。
+func _rebuild_chapter(next_index: int) -> void:
+	_chapter_index = next_index
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	_is_slowmo_active = false
@@ -249,19 +305,6 @@ func advance_chapter() -> void:
 	var err: int = get_tree().reload_current_scene()
 	if err != OK:
 		push_error("GameManager: 章节 %d 重建场景失败 err=%d" % [_chapter_index, err])
-
-## 从第一章重新开始整个 demo（通关后或章节选择用）
-func restart_demo() -> void:
-	_chapter_index = 0
-	# restart_demo 是新的一局：局内词条清零（PDF"整章失败才清零"的另一端点）
-	PerkState.clear_all()
-	get_tree().paused = false
-	Engine.time_scale = 1.0
-	_is_slowmo_active = false
-	_slowmo_token += 1
-	var err: int = get_tree().reload_current_scene()
-	if err != OK:
-		push_error("GameManager: 重开 demo 失败 err=%d" % err)
 
 ## 通关：切状态并自动存档（PDF：每关通关节点自动存档）
 func complete_level() -> void:

@@ -16,8 +16,8 @@ const BANNER_TIME := 3.2
 ## 教程提示的淡出时长（秒）。教程是"读一眼就走"的信息，不是常驻 HUD。
 const TUTORIAL_FADE := 0.45
 
-const COL_TEXT := Color(0.92, 0.93, 0.89, 1.0)
-const COL_DIM := Color(0.56, 0.58, 0.54, 1.0)
+const COL_TEXT := Color(0.95, 0.96, 0.92, 1.0)
+const COL_DIM := Color(0.76, 0.78, 0.74, 1.0)
 const COL_ACCENT := Color(0.93, 0.72, 0.30, 1.0)
 const COL_DANGER := Color(0.91, 0.30, 0.22, 1.0)
 
@@ -152,7 +152,9 @@ func _label(pos: Vector2, text: String, font_size: int, color: Color) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_theme_font_size_override("font_size", font_size)
 	l.add_theme_color_override("font_color", color)
-	# 1px 描边而不是偏移投影：投影会让每个字向右下长黑边，480x270 上读成"脏"
-	l.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.62))
-	l.add_theme_constant_override("outline_size", 2)
+	# 1px 描边而不是偏移投影：投影会让每个字向右下长黑边，480x270 上读成"脏"。
+	# 描边必须 1px 且接近不透明：2px + 半透明会把 9~12 号字的笔画整个吃掉，
+	# 白字在亮场景上读成灰糊（2026-12-05 截帧取证）。
+	l.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.88))
+	l.add_theme_constant_override("outline_size", 1)
 	return l

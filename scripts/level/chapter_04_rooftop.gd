@@ -45,9 +45,10 @@ static func build() -> ChapterData:
 	#   区均值 rgb(240,138,23)，而原始贴图同区只有 rgb(181,102,53) Rmax=239。
 	#   橙天烧成一片纯色，云层细节全丢。降回 1.02 让 R 峰值落在 245 左右。
 	d.with_post({
-		"brightness": 1.02, "contrast": 1.12, "saturation": 1.14,
-		"lift": 0.041, "vignette_strength": 0.15, "scanline_strength": 0.05,
-		"palette_levels": 12.0, "dither_strength": 0.18,
+		"exposure": 0.92, "brightness": 1.0, "contrast": 1.12, "curve": 0.30,
+		"saturation": 1.10, "lift": 0.0,
+		"vignette_strength": 0.24, "scanline_strength": 0.045,
+		"palette_levels": 28.0, "chroma_levels": 16.0, "dither_strength": 0.30,
 		"curvature": 0.0, "chromatic_aberration": 0.35,
 	})
 	d.with_player(Vector3(0.0, 0.0, 12.0), 0.0)

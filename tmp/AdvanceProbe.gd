@@ -71,6 +71,10 @@ func _chapter_id(level: Node) -> String:
 	return String(d.get("id"))
 
 func run() -> void:
+	# 本探针只验"换章重建"逻辑：章节开场过场会把 get_tree().paused 置 true 并占用
+	# 输入（过场由 tmp/WfCutsceneProbe.gd 单独验收），这里直接跳过，
+	# 否则「换章后不应处于暂停」这条断言必然被过场打断。
+	CutscenePlayer.force_skip = true
 	GameManager.set_chapter(0)
 	get_tree().change_scene_to_file(MAIN)
 	var level: Node = await _wait_scene()

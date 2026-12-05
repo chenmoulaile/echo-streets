@@ -113,8 +113,11 @@ func _run() -> void:
 	_spawner.call("stop")
 	await _kill_all()
 	var ws: Array[Weapon] = _weapons()
-	if ws.size() != 2:
-		_ok("两把枪在手", false, str(ws.size()))
+	# 第三把枪 DMR 已加进 WeaponMount，但默认锁定（第 2 章拾取才解锁），
+	# 词条相关的"在手"口径仍然是手枪 + 霰弹枪两把。
+	if ws.size() != 3 or not ws[2].locked:
+		_ok("手枪+霰弹枪在手、DMR 锁定", false,
+			"size=%d locked=%s" % [ws.size(), str(ws[2].locked if ws.size() > 2 else true)])
 		return
 	var pistol: Weapon = ws[0]
 	var shotgun: Weapon = ws[1]

@@ -19,16 +19,24 @@ extends CanvasLayer
 
 const DATA := preload("res://scripts/ui/cutscene_data.gd")
 
-const PANEL_TIME: float = 7.0
+const PANEL_TIME: float = 6.5
 const TYPE_CPS: float = 30.0
 ## 打字最迟完成时刻：保证字幕读完到翻格至少还剩 2.5 秒
 const TYPE_MAX_LEAD: float = PANEL_TIME - 2.5
-const IMG_POS := Vector2(48.0, 28.0)
-const IMG_SIZE := Vector2(384.0, 216.0)
-const SUB_POS := Vector2(48.0, 212.0)
-const SUB_SIZE := Vector2(384.0, 28.0)
+## 分镜图铺满全屏 1:1（480x270）—— 缩到 384x216 会走非整数倍重采样，
+## 像素画直接糊掉。上下黑边改成压图的电影遮幅，字幕写在遮幅里不挡画面。
+const IMG_POS := Vector2(0.0, 0.0)
+const IMG_SIZE := Vector2(480.0, 270.0)
+const TOP_BAR_H := 22.0
+const BOTTOM_BAR_Y := 206.0
+const SUB_POS := Vector2(24.0, 212.0)
+const SUB_SIZE := Vector2(432.0, 30.0)
+## 换格淡入时长（秒）。0.35 ≈ 21 帧，够读出"切镜"又不拖节奏。
+const FADE_TIME := 0.35
 
 static var enabled_for_run: bool = false
+## 自动化截图用：DevBridge 读到 skipcut=1 时置 true，本进程内所有章节过场都不播。
+static var force_skip: bool = false
 static var _run_listener_installed: bool = false
 static var _current: Node
 
@@ -45,6 +53,7 @@ var _pic: TextureRect
 var _card: ColorRect
 var _card_title: Label
 var _sub: Label
+var _chapter_tag: Label
 var _dots: Array[ColorRect] = []
 
 # ── 生命周期与静态入口 ──────────────────────────────────────────
@@ -77,6 +86,13 @@ static func skip_all() -> void:
 	if _current is CutscenePlayer and is_instance_valid(_current):
 		(_current as CutscenePlayer)._finish(true)
 
+## 当前正在播的过场实例（没有则 null）。章节转场层用它判断"过场是否还活着"，
+## 决定黑幕要不要揭开、最后一格尾部要不要压黑。
+static func current() -> CutscenePlayer:
+	if _current is CutscenePlayer and is_instance_valid(_current):
+		return _current as CutscenePlayer
+	return null
+
 func _ready() -> void:
 	layer = 6
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -98,6 +114,13 @@ func _exit_tree() -> void:
 func is_active() -> bool:
 	return _active
 
+## 最后一格还剩多少秒。不在最后一格、或者根本没在播时返回 -1。
+## 章节转场层据此在最后一格尾部把黑幕压回来，接住随后的淡入。
+func last_panel_left() -> float:
+	if not _active or _index + 1 < _panels.size():
+		return -1.0
+	return maxf(PANEL_TIME - _timer, 0.0)
+
 func panel_index() -> int:
 	return _index
 
@@ -105,6 +128,8 @@ func panel_index() -> int:
 
 func _on_chapter_started(index: int, _total: int, title: String, _objective: String) -> void:
 	if _active:
+		return
+	if force_skip:
 		return
 	if not enabled_for_run and not _is_real_scene_entry():
 		return
@@ -125,10 +150,10 @@ func _process(delta: float) -> void:
 		return
 	_timer += delta
 	_tick_typewriter(delta)
-	# 分镜图每秒 1px 的整数像素上下漂移，循环 4px，不缩放不旋转
-	var dy: float = float(wrapi(int(_timer), 0, 4))
-	_pic.position.y = IMG_POS.y + dy
-	_card.position.y = IMG_POS.y + dy
+	# 换格淡入：图片从黑里浮出来，配合黑边遮幅读成"切镜"
+	var k: float = clampf(_timer / FADE_TIME, 0.0, 1.0)
+	_pic.modulate.a = k
+	_card.modulate.a = k
 	if _timer >= PANEL_TIME:
 		_advance()
 
@@ -180,14 +205,6 @@ func _build_ui() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 
-	for y: float in [0.0, 242.0]:
-		var bar := ColorRect.new()
-		bar.position = Vector2(0.0, y)
-		bar.size = Vector2(480.0, 28.0)
-		bar.color = Color.BLACK
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_root.add_child(bar)
-
 	_pic = TextureRect.new()
 	_pic.position = IMG_POS
 	_pic.size = IMG_SIZE
@@ -210,19 +227,36 @@ func _build_ui() -> void:
 	_card_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_card.add_child(_card_title)
 
-	_sub = _label(SUB_POS, "", 11, Color(0.92, 0.93, 0.89))
+	# 电影遮幅：上条放章节名 + 页码点，下条放字幕 + 操作提示。
+	# 压在图上而不是把图缩小 —— 画面保持 480x270 满幅，像素不被重采样。
+	for bar: Array in [[0.0, TOP_BAR_H], [BOTTOM_BAR_Y, 270.0 - BOTTOM_BAR_Y]]:
+		var strip := ColorRect.new()
+		strip.position = Vector2(0.0, float(bar[0]))
+		strip.size = Vector2(480.0, float(bar[1]))
+		strip.color = Color(0.0, 0.0, 0.0, 0.92)
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_root.add_child(strip)
+
+	var chapter := _label(Vector2(12.0, 5.0), "", 9, Color(0.93, 0.72, 0.30))
+	chapter.name = "ChapterTag"
+	chapter.size = Vector2(300.0, 12.0)
+	_root.add_child(chapter)
+	_chapter_tag = chapter
+
+	_sub = _label(SUB_POS, "", 11, Color(0.95, 0.96, 0.92))
 	_sub.size = SUB_SIZE
+	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_root.add_child(_sub)
 
-	var hint := _label(Vector2(0.0, 249.0), "E / SPACE  NEXT   ESC  SKIP", 8, Color(0.56, 0.58, 0.54))
-	hint.size = Vector2(470.0, 12.0)
+	var hint := _label(Vector2(0.0, 256.0), "E / SPACE  NEXT   ESC  SKIP", 8, Color(0.72, 0.74, 0.70))
+	hint.size = Vector2(468.0, 12.0)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_root.add_child(hint)
 
 	for i: int in 5:
 		var dot := ColorRect.new()
-		dot.position = Vector2(212.0 + i * 13.0, 252.0)
+		dot.position = Vector2(396.0 + i * 13.0, 9.0)
 		dot.size = Vector2(5.0, 5.0)
 		dot.color = Color(0.56, 0.58, 0.54)
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -256,8 +290,12 @@ func _show_panel(i: int) -> void:
 	_pic.texture = tex
 	_pic.visible = tex != null
 	_card.visible = tex == null
+	_pic.modulate.a = 0.0
+	_card.modulate.a = 0.0
 	if tex == null:
 		_card_title.text = _chapter_title
+	if _chapter_tag != null:
+		_chapter_tag.text = "CHAPTER %02d  %s" % [_chapter + 1, _chapter_title]
 	_sub.text = ""
 	for j: int in _dots.size():
 		_dots[j].color = Color(0.93, 0.72, 0.30) if j <= i else Color(0.56, 0.58, 0.54)

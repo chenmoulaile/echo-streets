@@ -87,6 +87,7 @@ func _on_died(source: Node) -> void:
 func _detonate_world(killer: Node) -> void:
 	_detonated = true
 	ExplosionFx.play(get_parent(), global_position, BLAST_RADIUS)
+	EventBus.explosion_occurred.emit(global_position, BLAST_RADIUS)
 	for p: Node in get_tree().get_nodes_in_group(GameLayers.GROUP_PLAYER):
 		var p3d := p as Node3D
 		if p3d == null or not p.has_method(&"take_damage"):
