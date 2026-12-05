@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tmp/VignetteProbe.gd" id="1_vig"]
+
+[node name="VignetteProbe" type="Node"]
+script = ExtResource("1_vig")

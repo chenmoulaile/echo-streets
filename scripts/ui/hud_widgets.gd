@@ -71,7 +71,10 @@ var _reload_left: float = 0.0
 
 func _ready() -> void:
 	name = "HudWidgets"
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# 必须连 offsets 一起重置：set_anchors_preset 只改锚点、保留旧 offset。
+	# 本节点入树前 size=(0,0)，只设锚点会留下 offset_right=-480 / offset_bottom=-270，
+	# 尺寸恒为 0 → 子节点 DamageVignette 铺不满屏，受击暗角整块不渲染（2026-12-05 截帧实证）。
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# 受击暗角最先加入 → 位于最底层
 	_vignette = DamageVignette.new()

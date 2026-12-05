@@ -14,7 +14,8 @@
 // uniform 说明与推荐值
 //   intensity   暗角强度 0~1。0 = 完全透明（节点应同时 visible=false）。
 //               受击峰值 0.75，低血常驻 0.28~0.42 呼吸。
-//   tint        血色。推荐 (0.62, 0.05, 0.04)。
+//   tint        血色。推荐 (0.42, 0.03, 0.03) —— 0.62 在白石地面上叠出来是粉雾
+//               （2026-12-05 截帧实证），压深才读成血。
 //   inner       开始变红的归一化半径。推荐 0.30（中心 30% 恒定透明）。
 //   steps       alpha 量化级数。推荐 10 —— 硬边台阶才像像素风，渐变会发糊。
 // =============================================================================
@@ -22,7 +23,7 @@ shader_type canvas_item;
 render_mode unshaded;
 
 uniform float intensity : hint_range(0.0, 1.0) = 0.0;
-uniform vec4 tint : source_color = vec4(0.62, 0.05, 0.04, 1.0);
+uniform vec4 tint : source_color = vec4(0.42, 0.03, 0.03, 1.0);
 uniform float inner : hint_range(0.0, 1.0) = 0.30;
 uniform float steps : hint_range(2.0, 32.0) = 10.0;
 

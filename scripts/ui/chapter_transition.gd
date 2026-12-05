@@ -211,6 +211,9 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton:
 		hit = (event as InputEventJoypadButton).pressed
 	if hit:
+		# 先标记已处理再重建：_rebuild_and_wait() 会重载场景并释放本节点，
+		# 之后 get_viewport() 拿到的是已失效的 viewport（实机 console 报
+		# `Condition "!is_inside_tree()" is true`）。
 		get_viewport().set_input_as_handled()
 		_rebuild_and_wait()
 

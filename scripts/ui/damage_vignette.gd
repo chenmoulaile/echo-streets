@@ -25,11 +25,15 @@ var _pulse: float = 0.0
 
 func _ready() -> void:
 	name = "DamageVignette"
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# 同 HudWidgets：只设锚点会留下负 offset，尺寸恒 0 → 暗角不渲染。
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	color = Color(0.62, 0.05, 0.04, 1.0)
+	# 血色只认 shader 的 tint uniform（fragment 直接输出 tint.rgb，不读 ColorRect.color）。
+	# 0.62 在白石地面上叠出来是粉雾（2026-12-05 截帧实证），0.42 才读成血。
+	color = Color(0.42, 0.03, 0.03, 1.0)
 	_mat = ShaderMaterial.new()
 	_mat.shader = SHADER
+	_mat.set_shader_parameter(&"tint", color)
 	material = _mat
 	visible = false
 

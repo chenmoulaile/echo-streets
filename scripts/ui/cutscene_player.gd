@@ -160,14 +160,16 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not _active:
 		return
+	# 先标记已处理再推进/收尾：_finish() 可能换章重建场景并释放本节点，
+	# 之后 get_viewport() 拿到的是已失效的 viewport。
 	if event.is_action_pressed(&"interact") \
 			or event.is_action_pressed(&"jump") \
 			or event.is_action_pressed(&"fire"):
+		get_viewport().set_input_as_handled()
 		_advance()
-		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"pause"):
-		_finish(true)
 		get_viewport().set_input_as_handled()
+		_finish(true)
 
 func _advance() -> void:
 	if _index + 1 >= _panels.size():

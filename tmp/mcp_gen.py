@@ -14,7 +14,9 @@ import sys
 import urllib.request
 
 URL = "https://studio-liudef07-qwen-image-212.api-inference.modelscope.net/gradio_api/mcp/"
-TOKEN = "ms-d3694ee6-62d9-465c-8a78-af86c571d6e9"
+# token 只从环境变量读，不落盘：用户级 MODELSCOPE_MCP_TOKEN（已用
+# [Environment]::SetEnvironmentVariable(..., 'User') 写入），本进程没继承到就报错退出。
+TOKEN = os.environ.get("MODELSCOPE_MCP_TOKEN", "").strip()
 OUT_DIR = r"D:\mygame\trae-images"
 
 
@@ -74,6 +76,10 @@ def walk(node, out_prefix: str, saved: list) -> None:
 
 
 def main() -> None:
+    if not TOKEN:
+        print("[mcp] 环境变量 MODELSCOPE_MCP_TOKEN 未设置。"
+              "新开一个 shell（用户级环境变量不会回灌到已开的进程）后重试。")
+        sys.exit(2)
     out_prefix = os.path.join(OUT_DIR, sys.argv[1])
     prompt = sys.argv[2]
     negative = sys.argv[3] if len(sys.argv) > 3 else ""

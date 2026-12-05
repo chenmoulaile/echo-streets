@@ -151,8 +151,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"ui_accept"):
-		_on_start()
+		# 先标记已处理再切场景：_on_start() 会 change_scene_to_file 并释放本节点，
+		# 之后 get_viewport() 拿到的是已失效的 viewport
+		# （实机 console 报 `Condition "!is_inside_tree()" is true`）。
 		get_viewport().set_input_as_handled()
+		_on_start()
 
 func _on_start() -> void:
 	if _leaving:

@@ -81,14 +81,20 @@ python -m http.server 8137 --bind 127.0.0.1 --directory build\web
 ## 自动化验证（不弹窗、不占桌面）
 
 ```powershell
-# 逻辑回归：headless 探针（每章节奏 / 换章 / 过场 / 词条 / BOSS / 存档 / 弹道）
+# 逻辑回归：headless 探针（每章节奏 / 换章 / 过场 / 词条 / BOSS / 存档 / 弹道 / DMR / 暗角 / 震屏）
 & "D:\DevTools\Godot\Godot_v4.7.2-stable_win64_console.exe" --path . --headless res://tmp/probe_runner.tscn
+& "D:\DevTools\Godot\Godot_v4.7.2-stable_win64_console.exe" --path . --headless res://tmp/dmr_runner.tscn
+& "D:\DevTools\Godot\Godot_v4.7.2-stable_win64_console.exe" --path . --headless res://tmp/vignette_runner.tscn
+& "D:\DevTools\Godot\Godot_v4.7.2-stable_win64_console.exe" --path . --headless res://tmp/shake_runner.tscn
 
 # 实机截帧：后台 headless Edge + CDP（需要先起 Web 服务，见上）
-python tmp/web_play.py tmp/steps/transition.json tmp/shots/transition "http://127.0.0.1:8137/index.html?dev=1&ch=0"
-python tmp/web_play.py tmp/steps/dmr.json tmp/shots/dmr "http://127.0.0.1:8137/index.html?dev=1&ch=1&skipcut=1"
-python tmp/web_play.py tmp/steps/fx.json tmp/shots/fx "http://127.0.0.1:8137/index.html?dev=1&ch=0&skipcut=1"
+python tmp/web_play.py tmp/steps/transition2.json tmp/shots/transition2 "http://127.0.0.1:8137/index.html?dev=1&ch=0&skipcut=1"
+python tmp/web_play.py tmp/steps/dmr2.json tmp/shots/dmr2 "http://127.0.0.1:8137/index.html?dev=1&ch=1&skipcut=1"
+python tmp/web_play.py tmp/steps/fx2.json tmp/shots/fx2 "http://127.0.0.1:8137/index.html?dev=1&ch=0&skipcut=1"
+python tmp/web_play.py tmp/steps/vignette.json tmp/shots/vignette "http://127.0.0.1:8137/index.html?dev=1&ch=0&skipcut=1"
 ```
+
+导出与取证步骤见 `docs/build_desktop_web.md`。
 
 `scripts/core/dev_bridge.gd`（Autoload `DevBridge`）**不带参数完全惰性**；带 `?dev=1` 才打开
 `window.echo_cmd(json)` 指令通道与 `window.__echo` 状态回推。参数：`ch=N` 跳章、`skipcut=1` 跳过场。

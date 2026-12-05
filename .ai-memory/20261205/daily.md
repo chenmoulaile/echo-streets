@@ -8,86 +8,117 @@
 ## 0. 用户中途追加的硬指令（2026-12-05）
 
 1. **300 行红线可以超过** —— 不再为了凑行数拆文件。
-   - 后果：`tmp/WfRedlineProbe.gd` 的行数断言（5 个文件精确行数 + 其余 ≤300）已与现状不符
-     （用 `[System.IO.File]::ReadAllLines` 实测 zombie.gd 288 / weapon.gd 283 / player.gd 289 /
-     game_manager.gd 295 / wave_spawner.gd 298，而探针期望 290/285/290/295/300 —— **探针本身已经过期**）。
-     交付前要么放宽这些断言，要么把它从门禁里摘掉，别再为它改代码。
+   `tmp/WfRedlineProbe.gd` 的行数断言已降级为只读信息（15/0 通过）。
 2. **不要堆图片**：「我是让你写代码写逻辑，不是让你堆积图片」。
-   - 之后图片只在真正缺一张就说不通的地方补，用下面的 MCP，不许批量刷图。
+   DMR 枪模只生 1 张母图，其余 10 帧由 `tmp/VmDmr.py` 派生。
 3. **生图走用户给的 MCP**（不是内置 GenerateImage）：
    - endpoint: `https://studio-liudef07-qwen-image-212.api-inference.modelscope.net/gradio_api/mcp/`
-   - token: `ms-d3694ee6-62d9-465c-8a78-af86c571d6e9`
-   - 未验证：还没试过连通性（Gradio MCP over HTTP，预期是 JSON-RPC POST + Bearer token）。
-     试不通就退回内置 GenerateImage，且仍然遵守"不堆图"。
+   - token 已写入**用户级环境变量** `MODELSCOPE_MCP_TOKEN`
+     （`[Environment]::SetEnvironmentVariable(..., 'User')`），`tmp/mcp_gen.py` 只读环境变量、不落盘。
+   - **已验证连通**：`tools/list` 返回 `generate` 等工具；JSON-RPC over HTTP，响应是 SSE 包裹的 JSON。
+   - 改完环境变量要**新开 shell** —— 用户级变量不会回灌到已开的进程。
 
-## 1. 现状取证（Web 版实机截帧）
+## 1. 本轮三项交付（全部已验证）
 
-| 观察 | 证据 | 结论 |
+### 1.1 章节转场 + 章节标题卡 —— 已通过
+
+`scripts/ui/chapter_transition.gd`（265 行，挂 `SceneTree.root`，layer=9，PROCESS_MODE_ALWAYS）。
+
+实测时序（`tmp/shots/transition2/`，headless Edge + CDP）：
+
+| 帧 | 实测 | 期望 |
 | --- | --- | --- |
-| 逐通道量化 + Bayer 抖动 → 天花/地面粉绿彩虹色带 | `tmp/shots/webplay/zoom_ceiling.png` | 改亮度量化 + YCbCr 色度量化 |
-| 整体过曝发白、对比低 | `ch1_03_wave1b.png` | exposure / S 曲线 / 分离色调 |
-| HUD 小字被 2px 半透明描边吃掉 | `zoom_hud_tl.png` | 描边 1px + alpha 0.88，dim 色提亮 |
-| headless 拿不到 pointer lock，鼠标视角是死的 | console `WrongDocumentError` | dev bridge 直接调 `_rotate_view` |
-| 章节过场只是关卡截帧 + 打字字幕，且图被缩到 384x216 糊掉 | `02_cutscene.png` | 满幅 480x270 + 电影遮幅 + 换格淡入 |
-| 章节切换 `reload_current_scene()` 硬切 | game_manager.gd | **待做**：淡入淡出 + 章节卡 |
+| `tr2_01_fade_out_mid` | mean 4.5（黑幕拉起中） | 0.5s 淡出 |
+| `tr2_02`~`tr2_05` | 四角纯黑 + 卡片文字区 404 个亮像素，稳定 | 标题卡 2.2s |
+| `tr2_06_after_card` | 全黑（mean 0.0） | 重建前 |
+| `tr2_07` 起 | `chapter` 0 → 1，`paused` false | 场景重建完成 |
 
-## 2. 已完成（全部已过 headless import，无 SCRIPT ERROR）
+状态回推实证：卡片期 `paused=true`，重建后 `paused=false`、`chapter=1`。
 
-### 2.1 验证通道
-- `scripts/core/dev_bridge.gd`（Autoload `DevBridge`，**不带参数完全惰性**）
-  - `?dev=1` → `window.echo_cmd(json)` + `window.__echo` 状态回推（0.2s）
-  - `ch=N` 跳章、`skipcut=1` → `CutscenePlayer.force_skip`
-  - 指令：`look / act / tp / wave / kill / boss / skipcut / aim / time / reload`；**无回血/无敌**
-  - 桌面等价：`echo-streets.exe -- --dev=1 --ch=2`
-  - 坑：pitch 必须走 `Player._rotate_view`（`_pitch` 是内部状态，后坐结算会覆写节点 rotation）；
-    `act` 必须同时 `Input.parse_input_event(InputEventAction)` + `Input.action_press`
-    （开火走 `_unhandled_input` 事件分支，`action_press` 只改状态不产事件）
-- `tmp/web_play.py`：headless Edge + 手写 RFC6455 的脚本化试玩器（steps JSON → 键鼠/截图/读状态）。
-  用法：`python tmp/web_play.py tmp\steps\ch.json tmp\shots\ch1 "http://127.0.0.1:8137/index.html?dev=1&ch=0&skipcut=1"`
-  先起服务：`python -m http.server 8137 --bind 127.0.0.1 --directory build\web`（**必须用 Shell 的
-  run_in_background**，Start-Process 起的会被回收 → ERR_CONNECTION_REFUSED）
+**坑（已写进代码注释）**：`ChapterTransition.begin()` 在 headless 下返回 `false`，
+调用方退回同步重建 —— 探针里「调完 advance_chapter 立刻断言新章节」的时序不受影响。
+标题卡跳过的 `SKIP_ARM=0.15s` 是为了防止上一波最后一枪的按键把卡跳掉。
 
-### 2.2 后期着色器重做（`shaders/pixelzombie_postprocess.gdshader`）
-- 亮度量化取代逐通道量化；色度走 YCbCr 独立量化，**色度量化也必须抖动**
-  （不抖会把暗红血迹/暗绿军装压成纯灰黑 —— 血雾渲染成黑块的根因）
-- 新增 `exposure` / `curve`（S 曲线）/ `shadow_tint` / `highlight_tint`
-- 四章 `with_post` 重标定（exposure 0.80/0.86/0.84/0.92，contrast 1.12~1.16，curve 0.30~0.35，
-  palette 28 / **chroma 16** / dither 0.30 / vignette 0.24~0.30 / scanline 0.045）
-- `main.tscn` 基线同步；**每章 post 必须保留 `brightness` 键**（`tmp/ChapterFlow.gd:113` 断言它）
+### 1.2 战斗反馈复核 —— 修了一个真 bug
 
-### 2.3 HUD 可读性
-- `hud_status.gd` / `hud_widgets.gd`：描边 2px+0.62 → 1px+0.88；dim 色 0.56 → 0.76
+**地面血渍：通过**（`tmp/shots/fx2/fx_03_floor_decals.png`）。深红、边缘颗粒化，读成血。
+上次 `darken_only` 的纯黑一坨已由「染色 + 暗红」路径解决（`blood_fx.gd:_on_zombie_died`）。
 
-### 2.4 战斗反馈（新文件 + 接线）
-- `scripts/fx/blood_fx.gd`（`BloodFx.ensure(level)`）：血雾 / 地面血渍 / 弹着火花三池，
-  监听 `EventBus.flesh_impact` / `zombie_died` / `bullet_impact`
-- `scripts/fx/camera_shake.gd`（`CameraShake.ensure(level)`）：`h_offset/v_offset` + 轻微滚转
-  （只平移不改朝向 → 不影响弹道），trauma² 衰减；开火 0.07×recoil、受击 0.30+、推搡 0.22、
-  被扑倒 0.55、爆炸按距离
-- `scripts/ui/damage_vignette.gd` + `shaders/damage_vignette.gdshader`：四角暗角替掉整屏红闪
-- `hit_marker.gd` 新增 `fire_kill()`（红、更长、更远、0.34s），`hud.gd` 在玩家亲手击杀时触发
-- `event_bus.gd` 新增 `flesh_impact(position, normal, is_weakspot)` / `explosion_occurred(position, radius)`
-- 接线：`weapon_ballistics.gd`（血雾朝射手一侧喷，不用碰撞体法线）、`zombie_bomber.gd`、`level.gd`
-- 已截帧实证：血雾为红、击杀刻线可见、命中闪白可见（`tmp/shots/combat/combat_03_hit.png`）
-- **待复核**：地面血渍改染色后还没截帧确认（之前 darken_only 出来是纯黑一坨）
+**受击暗角：本来完全不渲染 —— 已修**（根因 + 修法都很重要）：
 
-### 2.5 章节过场（`cutscene_player.gd`）
-- 分镜图满幅 480x270（原来是 384x216 非整数缩放 → 糊）；上下电影遮幅压图；字幕居中写在遮幅里
-- 章节标签 + 页码点移到上遮幅；`PANEL_TIME` 7.0 → 6.5（`tmp/WfCutsceneProbe.gd` 要求 5×PANEL_TIME ∈ [30,60]）
-- 换格 0.35s 淡入（替掉原来每秒 1px 的上下漂移）
-- 探针约束：20 张分镜图必须**恰好 480x270**；每章 5 格；字幕 ≤2 行、每行 ≤44 字符
+- 现象：hp 100→52→40→28→16 期间，四角 60x60 **逐像素完全相同**。
+- 根因：`hud_widgets.gd` 在 `_ready()` 里调 `set_anchors_preset(PRESET_FULL_RECT)`。
+  该 API **只改锚点、保留旧 offset**；节点入树前 `size=(0,0)`，于是留下
+  `offset_right=-480 / offset_bottom=-270`，尺寸恒为 0 → 子节点 `DamageVignette` 铺不满屏。
+  同写法的 `hud_status.gd` 没事是因为它在 `_init()` 里设锚点。
+- 修法：`set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)`（`hud_widgets.gd` + `damage_vignette.gd`）。
+- 附带修：shader fragment 直接输出 `tint.rgb`，**不读 ColorRect.color** ——
+  只改 `color` 是哑改。已把 `tint` 灌进 shader，并把 tint 断言写进 `tmp/VignetteProbe.gd`。
+- 调色：`tint` 从 `(0.62,0.05,0.04)` 压到 `(0.42,0.03,0.03)` —— 0.62 在白石地面上叠出来是**粉雾**
+  （实测四角 r/g 仅 2.4），0.42 才读成血。
+- 修后实测：hp=64 时四角 r/g 2.40、中心 0.96（中心留空成立），HUD 文字清晰可读。
+- 新增 `tmp/vignette_runner.tscn` 15/0；`tmp/SizeProbe.gd` 扫全部 full-rect Control，`bad=0`。
 
-### 2.6 已生成但未全部采用的分镜图（`trae-images/`）
-- `title_bg.jpg`、`panel_ch01_1/2/3/5.jpg`、`panel_ch02_1.jpg`（内置 GenerateImage 产出，
-  风格与游戏像素风一致，质量明显好于关卡截帧）
-- `tmp/pxpanel.ps1`：AI 原图 → 480x270 硬边像素 PNG（居中裁切 + 面积平均 + k-means 48 色）。
-  **注意**：该 .ps1 必须存成带 BOM 的 UTF-8，否则 PS5 按 ANSI 读中文注释会在 param 块报语法错。
-- 决策待定：用户要求"不堆图片" → 剩余 14 格要么用 MCP 一次补齐，要么全部退回关卡截帧保持一致。
+**震屏：通过**（`tmp/shake_runner.tscn` 11/0）。trauma 链路（开火 0.070 / 受击 0.670）、
+相机位移 peak=0.0097、只改 h/v offset 与 roll（`rotation.x/y` 恒 0，弹道不受影响）、衰减后完全复位。
 
-## 3. 待办（按优先级）
+### 1.3 第三把武器 DMR —— 已通过
 
-1. **章节转场**：淡入淡出 + 章节标题卡（现在 `reload_current_scene()` 硬切）
-2. 标题屏背景（已有 `title_bg.jpg`，需转 480x270 并接进 `title_screen.gd`）
-3. 地面血渍颜色复核；受击暗角/震屏截帧复核
-4. 内容补强：第三把武器（冲锋枪/步枪）+ viewmodel
-5. 全量回归（headless 探针）+ 桌面版/Web 版重新导出 + 推 GitHub + 写构建方法 markdown
+- `data/weapon_dmr.tres`：半自动 rpm 120、单发 55、弱点 2.5、弹匣 8、备弹 24/上限 40、
+  换弹 2.0s、射程 120m、初速 800、recoil 3.2、spread 0.35。
+- `scenes/player.tscn` + `scenes/main.tscn` 的 `WeaponMount` 下已加 `DMR` 节点。
+- 枪模：`trae-images/dmr_mother2.png`（2752x1536，MCP `generate` 产出，**只生这 1 张**）
+  → `tmp/VmDmr.py`（洋红抠图 + 裁左下袖子 + 向下/向右延伸 + 绕手套质心旋转 + 28 色量化）
+  → `assets/sprites/viewmodel/vm_dmr_{idle,fire1-3,reload1-4,draw,dry}.png`，全部 300x190。
+- `viewmodel.gd` 已从「手枪/霰弹布尔二选一」扩成 `CONFIGS` 注册表（pistol/shotgun/dmr）。
+- 拾取：`scripts/level/weapon_pickup.gd`（触碰式，与 AmmoCrate 一致），
+  第 2 章中轴走道 `(0,0,4)` —— 离出生点 11m，走道宽 2.4m，玩家推进必然撞见。
+  拾取后解锁第 3 槽并自动切到 DMR。**拾取状态不存档**，`restart_demo` 清零。
+
+实机验证（`tmp/shots/dmr2/`，`ch=1`）：
+
+| 步骤 | 状态回推 |
+| --- | --- |
+| 未解锁按 `weapon_3` | mag 仍 12（手枪），槽位不变 |
+| tp 到拾取点 | mag 8 / reserve 24（自动切 DMR），枪模区像素差 69% |
+| 开火 | 8 → 7，`hits` 1 |
+| 切 `weapon_2` 再切回 `weapon_3` | 正常往返 |
+
+新增 `tmp/dmr_runner.tscn` 38/0（数据规格 13 条 + 锁定/解锁/切枪/开火/换弹 + viewmodel 配置 + 拾取点 + restart 清零）。
+**坑**：`restart_demo()` 会 `reload_current_scene()` 并释放探针自身，
+之后 `get_tree()` 为 null → 探针无限重跑直到超时。必须在 `_ready` 里先抓好 `_tree` 引用。
+
+## 2. 顺手修掉的实机 console 错误
+
+`Condition "!is_inside_tree()" is true` @ `set_input_as_handled`：
+`_on_start()` / `_advance()` / `_finish()` 会切场景或重建场景并释放自身，
+之后再调 `get_viewport().set_input_as_handled()` 拿到的是已失效的 viewport。
+已把「先标记已处理、再执行动作」的顺序调过来（`title_screen.gd`、`cutscene_player.gd`）。
+修后 `tmp/shots/smoke2/console.log` 除 pointer lock 外零错误。
+
+## 3. 回归结果（全部 fail=0）
+
+| 探针 | 结果 | 探针 | 结果 |
+| --- | --- | --- | --- |
+| probe_runner | 35/0 | wf_audio_runner | 39/0 |
+| chapter_flow_runner | 79/0 | wf_cutscene_runner | 184/0 |
+| title_flow_runner | 17/0 | wf_boss_runner | 48/0 |
+| save_runner | 13/0 | wf_boss_roster_runner | 55/0 |
+| wf_perks_runner | 44/0 | ballistics_runner | 22/0 |
+| **dmr_runner**（新） | **38/0** | **vignette_runner**（新） | **15/0** |
+| **shake_runner**（新） | **11/0** | wf_redline_runner | 15/0 |
+
+## 4. 双端导出与取证
+
+- 桌面 `build\echo-streets.exe`：138145536 B（12-05 12:55）。
+  四步取证：`--write-movie --fixed-fps 8 --quit-after 24` 出 24 帧 480x270 真实渲染帧；
+  exe 字节流里 grep 到 `weapon_dmr.tres` / `chapter_transition.gd` / `vm_dmr_idle.png` / `damage_vignette.gdshader`。
+- Web `build\web\`：`index.pck` 29017840 B + `index.wasm` 39514754 B（12-05 12:54）。
+  冒烟 `tmp/shots/smoke2/`：标题 → 游戏 → 战斗 → 血渍全正常，console 零错误。
+- 构建与取证步骤写进 `docs/build_desktop_web.md`。
+
+## 5. 未做（按用户口径）
+
+- 标题屏背景图（用户没选）
+- 过场分镜图：保持现有关卡截帧，`trae-images/` 那 6 张 AI 图不进游戏
+- `tmp/ch01_damaged.gd` 编码损坏（实测非 UTF-8）—— 是 tmp 里的历史探针，不影响导出，未动
